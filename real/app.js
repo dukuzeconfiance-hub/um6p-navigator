@@ -134,10 +134,11 @@ function navigate(p) {
 }
 function endRoute() { route = null; auto = going = false; ui(); save(); }
 const SIGN = {on: '<path d="M15 26V5M7 12l8-8 8 8"/>', turn: '<path d="M8 26V12h15M17 5l7 7-7 7"/>', back: '<path d="M22 26V12a7 7 0 0 0-14 0v10M2 17l6 6 6-6"/>'};
-let lastTurn = '';
+let lastTurn = '', again = 0;
 function guide() {                                                       // one sign and one distance
-  if (!route || !going) return; along(route);
-  if (route.off > 9 && !auto) { navigate(route.p); ui(); return; }
+  if (!route) return; along(route);                                       // also before the guidance is started: the arrows and the distance follow the person
+  if (route.off > 9 && !auto && performance.now() > again) { again = performance.now() + 2000; navigate(route.p); ui(); return; }
+  if (!going) { info($('cInfo'), route); return; }
   const rest = route.total - route.pos; if (rest < 4) { const n = route.p.n; endRoute(); say('✓ ' + n); return; }
   const n = route.turns.find(x => x.s > route.pos + 1.5), d = n ? n.s - route.pos : rest, w = at(route, route.pos + 4), o = at(route, route.pos), face = wrap(Math.atan2(w[0] - o[0], w[1] - o[1]) - me.yaw), lost = !auto && Math.abs(face) > 1.05;
   const side = lost ? face : n && d <= 40 ? n.t : 0, sign = lost && Math.abs(face) > 2.3 ? 'back' : side ? 'turn' : 'on', dist = lost ? '' : meters(d), key = sign + (side < 0) + dist;
@@ -379,7 +380,7 @@ function frame(t) {
   requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide(); if (tick % 12 === 0) { top3 ? look3.update(M.u, M.v) : look3.update(me.u, me.v); if (look3.changed) { look3.changed = false; shR = 0; dirty = true; } }
   if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
   if (tick > 150 && !document.hidden && raw < 200) { slow += raw; if (++count === 60) { const ms = slow / 60; $('fps').textContent = Math.round(1000 / ms); if (ms > 30) { if (ratio > 1.25) ratio = 1.25; else if (ratio > 1) ratio = 1; else if (!look3.own.lite.value) look3.own.lite.value = 1; else if (ratio > .7) ratio = .7; size(); } slow = count = 0; } }
-  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); look3.dome.visible = true; look3.own.topView.value = 0; lead.draw(route, t, at, high); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
+  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); look3.dome.visible = true; look3.own.topView.value = 0; lead.draw(route, t, at, high, me); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
 }
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
