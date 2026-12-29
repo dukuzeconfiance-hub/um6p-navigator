@@ -245,7 +245,7 @@ function apart(a, b, max) {                                             // how m
 let words, unknown = new Set();                                          // unknown: asked often, but nobody told us where it is: better no answer than a wrong one
 function mend(y) {                                                      // a typing mistake: the closest known word, or nothing
   words = words || [...new Set([...D.places, ...D.more, ...D.services].flatMap(x => x.find.trim().split(' ')))]; if (words.some(k => forms(y).some(z => k.startsWith(z)))) return y;
-  const max = y.length > 8 ? 2 : y.length > 3 ? 1 : 0; let best = null, d0 = max + .5; if (/\d/.test(y)) return null;
+  const max = y.length > 7 ? 2 : y.length > 3 ? 1 : 0; let best = null, d0 = max + .5; if (/\d/.test(y)) return null;
   for (const k of words) { if (k.length < 4 || (y.length < 6 && k[0] !== y[0])) continue; const d = apart(y, k, max) + (k[0] !== y[0]) * .3; if (d < d0) { d0 = d; best = k; } }
   return best;
 }
