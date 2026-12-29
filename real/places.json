@@ -71,8 +71,8 @@
  "Residence R12": "Résidence R-12 R12 Bloc Residency dorm"
 },
 "more": [
- {"n": "ATM, EMINES", "g": "ATM", "in": "EMINES, Teaching Center 1"},
- {"n": "ATM, CCI restaurant", "g": "ATM", "at": [32.2188317, -7.9410291]},
+ {"n": "ATM, EMINES", "g": "ATM", "uv": [382.6, -36.5]},
+ {"n": "ATM, CCI restaurant", "g": "ATM", "uv": [91.6, 350.4]},
  {"n": "New Library UM6P", "g": "Study", "in": "Learning Center", "a": "library bibliothèque"},
  {"n": "UM6P Career Center", "g": "Study", "in": "Learning Center"},
  {"n": "Executive Education in S&T at UM6P", "g": "Study", "in": "Executive Center, Teaching Center 2"},

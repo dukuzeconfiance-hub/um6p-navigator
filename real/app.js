@@ -220,7 +220,7 @@ const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().repla
 function morePlaces() {
   const {names, more, services} = D.more; D.more = more.map(p => {
     const b = p.in && D.places.find(q => q.n === p.in); if (b) return {...b, n: p.n, g: p.g, a: p.a};
-    if (!p.at) return null; const [u, v] = toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
+    if (!p.at && !p.uv) return null; const [u, v] = p.uv || toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
   }).filter(Boolean);
   for (const p of D.places) p.a = names[p.n];
   const all = [...D.places, ...D.more]; D.services = services.map(q => ({...q, find: ' ' + plain(q.n + ' ' + q.a) + ' ', at: q.at.map(n => all.find(p => p.n === n)).filter(Boolean)})).filter(q => q.at.length);
