@@ -218,7 +218,7 @@ $('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); 
 // places.json: other names, and places that are found by their name only (no sign on the map, no name in 3D)
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), shut = s => s.replace(/ /g, '');
 function morePlaces() {
-  const {names, more, services} = D.more; D.more = more.map(p => {
+  const {names, more, services, later = ''} = D.more; unknown = new Set(plain(later).split(' ')); D.more = more.map(p => {
     const b = p.in && D.places.find(q => q.n === p.in); if (b) return {...b, n: p.n, g: p.g, a: p.a};
     if (!p.at && !p.uv) return null; const [u, v] = p.uv || toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
   }).filter(Boolean);
@@ -226,24 +226,47 @@ function morePlaces() {
   const all = [...D.places, ...D.more]; D.services = services.map(q => ({...q, find: ' ' + plain(q.n + ' ' + q.a) + ' ', at: q.at.map(n => all.find(p => p.n === n)).filter(Boolean)})).filter(q => q.at.length);
   for (const p of all) p.own = ' ' + plain(p.n + ' ' + (p.a || '')), p.find = ' ' + plain([p.n, p.a || '', p.g, 'UM6P', ...D.services.filter(q => q.at.includes(p)).map(q => q.n + ' ' + q.a)].join(' ')) + ' ';
 }
+// one word of the visitor against the words of a place or service: "clinics" finds "clinic", "libraries" finds "library", "الصلاة" finds "صلاة"
+const forms = y => [y, ...(y.length > 3 ? [y.endsWith('ies') && y.slice(0, -3) + 'y', y.endsWith('es') && y.slice(0, -2), /[sx]$/.test(y) && y.slice(0, -1), y.startsWith('ال') && y.slice(2)].filter(z => z && z.length > 2) : [])];
+const has = (f, y) => y.length < 3 && !/\d/.test(y) ? f.includes(' ' + y + ' ') : forms(y).some(z => f.includes(' ' + z));
 function search(q) {                                                     // whole words first, then the nearest
   const s = plain(q), w = s.split(' '), far = p => Math.hypot(p.u - me.u, p.v - me.v); if (!s) return D.places.map(p => [far(p), p]).sort((a, b) => a[0] - b[0]);
-  const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => p.find.includes(' ' + x)) ? 1 : w.every(x => p.find.includes(x)) || (s.length > 2 && shut(p.find).includes(shut(s))) ? 2 : 3;
+  const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => has(p.find, x)) ? 1 : s.length > 2 && (w.every(x => p.own.includes(x)) || shut(p.own).includes(shut(s))) ? 2 : 3;
   return [...D.places, ...D.more].map(p => [far(p), p, rank(p)]).filter(x => x[2] < 3).sort((a, b) => a[2] - b[2] || a[0] - b[0]);
 }
-const FILL = new Set('where what is are can could i we you the a an to do of in on at my me for near nearest closest find get need want have there please looking some go ou est sont je peux puis veux un une le la les des du de au pour trouver plus proche cherche besoin d l j aller'.split(' '));
+const FILL = new Set('where what is are can could i we you the a an to do of in on at my me for near nearest closest find get need want have there please looking some go ou est sont je peux puis veux un une le la les des du de au pour trouver plus proche cherche besoin d l j aller place places somewhere around here now today tell show give looking using use how much many get got open who which it its there that this near by close from with or and any good best how go going take lost ya fin feen fine wach kayn kayna bghit bghina 3afak chi l li dyal ou se trouve trouvent ici cherche cherchons avoir besoin mon ma mes proches اين أين فين بغيت هل يوجد من في الى'.split(' ').map(plain));
 const bare = q => plain(q).split(' ').filter(x => !FILL.has(x)).join(' ');     // "where can I eat" -> "eat"
-function services(q) { const s = plain(q), w = s.split(' '); return s.length < 3 ? [] : D.services.filter(x => w.every(y => x.find.includes(' ' + y))).sort((x, y) => plain(y.n).startsWith(s) - plain(x.n).startsWith(s)); }
+function services(q) { const s = plain(q), w = s.split(' '); return s.length < 2 ? [] : D.services.filter(x => w.every(y => has(x.find, y))).sort((x, y) => plain(y.n).startsWith(s) - plain(x.n).startsWith(s)); }
+function apart(a, b, max) {                                             // how many letters are wrong, missing, extra or swapped
+  if (Math.abs(a.length - b.length) > max) return 9; let o = [], p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], o[j - 2] + 1); } o = p; p = c; }
+  return p[b.length];
+}
+let words, unknown = new Set();                                          // unknown: asked often, but nobody told us where it is: better no answer than a wrong one
+function mend(y) {                                                      // a typing mistake: the closest known word, or nothing
+  words = words || [...new Set([...D.places, ...D.more, ...D.services].flatMap(x => x.find.trim().split(' ')))]; if (words.some(k => forms(y).some(z => k.startsWith(z)))) return y;
+  const max = y.length > 8 ? 2 : y.length > 3 ? 1 : 0; let best = null, d0 = max + .5; if (/\d/.test(y)) return null;
+  for (const k of words) { if (k.length < 4 || (y.length < 6 && k[0] !== y[0])) continue; const d = apart(y, k, max) + (k[0] !== y[0]) * .3; if (d < d0) { d0 = d; best = k; } }
+  return best;
+}
+const p2 = x => x[1].own;
+function resolve(q) {                                                    // as typed; without filler words; with mistakes mended; then the best part of it
+  if (bare(q).split(' ').some(y => unknown.has(y))) return {q, hit: [], sv: []};
+  const go = q => { const hit = search(q), sv = services(q); return hit.length || sv.length ? {q, hit, sv} : null; }, b = bare(q); let r = go(q) || (b && go(b)); if (r || !b) return r || {q, hit: [], sv: []};
+  const w = b.split(' ').map(mend).filter(Boolean); if (!w.length) return {q, hit: [], sv: []}; if (r = go(w.join(' '))) return r;
+  const n = x => w.filter(y => has(x.find, y)).length, all = [...D.places, ...D.more], top = Math.max(...all.map(n), ...D.services.map(n)); if (!top) return {q, hit: [], sv: []};
+  const sv = D.services.filter(x => n(x) === top), key = sv.length ? w.find(y => has(sv[0].find, y)) : w[0]; return {q: key, sv, hit: sv.length ? [] : all.filter(p => n(p) === top).map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0])};
+}
 function showOffer(x) {
   if (x.at.length === 1) { $('places').hidden = true; offer = null; return choose(x.at[0]); }                                                  // all the places with this service on the map
   if (route) endRoute(); pick = null; offer = x; $('places').hidden = true; showTop(); M.lock = false; fit(x.at.map(p => p.u).concat(me.u), x.at.map(p => p.v).concat(me.v), 1100); ui();
 }
 function list(q = '') {
   const box = $('list'), row = (sign, col, name, small, go) => { const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), m = document.createElement('small'); t.className = 'tag'; t.style.background = col; t.innerHTML = icon(sign); n.textContent = name; m.append(small); b.append(t, n, m); b.onclick = go; box.append(b); return b; };
-  let hit = search(q), sv = services(q); if (!hit.length && !sv.length && bare(q)) { q = bare(q); hit = search(q); sv = services(q); }
+  let {hit, sv, q: said} = resolve(q);
   if (sv.length) {                                                       // a service: its places first, nearest on top, then places with this name
-    const w = plain(q).split(' '), at = new Set(sv.flatMap(x => x.at)), far = p => Math.hypot(p.u - me.u, p.v - me.v);
-    hit = [...[...at].map(p => [far(p), p]).sort((a, b) => a[0] - b[0]), ...hit.filter(([, p]) => !at.has(p) && w.every(x => p.own.includes(' ' + x)))];
+    const s = plain(said), w = s.split(' '), exact = w.length > 1 ? hit.filter(([, p]) => plain(p.n) === s) : [], at = new Set(sv.flatMap(x => x.at)), far = p => Math.hypot(p.u - me.u, p.v - me.v);
+    exact.forEach(x => at.delete(x[1])); hit = [...exact, ...[...at].map(p => [far(p), p]).sort((a, b) => a[0] - b[0]), ...hit.filter(x => !exact.includes(x) && !at.has(x[1]) && w.every(y => has(p2(x), y)))];
   }
   box.textContent = ''; box.scrollTop = 0;
   if (!plain(q)) { const c = document.createElement('div'); c.className = 'chips'; D.services.forEach(x => { const b = document.createElement('button'); b.innerHTML = icon(x.i); b.style.color = x.c; const n = document.createElement('span'); n.textContent = x.n; b.append(n); b.onclick = () => showOffer(x); c.append(b); }); box.append(c); }
@@ -426,6 +449,6 @@ function frame(t) {
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
-  window.nav = {services, showOffer, list, search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
+  window.nav = {services, resolve, showOffer, list, search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
 }).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
 }
