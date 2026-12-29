@@ -6,7 +6,7 @@
 const $ = id => document.getElementById(id), T = THREE, EYE = 1.7, WALK = 4, RUN = 11, TURN = 41.45 * Math.PI / 180, KEY = 'um6p-real-test';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const me = {u: -8, v: 14, y: 0, yaw: 1.42, pitch: .06};
-let D, look3, G, floor, cost, scene, cam, ren, sun, route = null, arrows, beacon, pick = null, auto = false, run = false, top3 = false, going = false;
+let D, look3, G, floor, cost, scene, cam, ren, sun, route = null, lead, beacon, pick = null, auto = false, run = false, top3 = false, going = false;
 const mapImg = new Image(), keys = {};
 
 // ---------- loading ----------
@@ -31,9 +31,7 @@ async function build(buf) {
   sun = new T.DirectionalLight('#fff', 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06;
   Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 420}); scene.add(sun, sun.target);
   look3 = await LOOK.load(D, buf); scene.add(look3.group);
-  const sh = new T.Shape([[-.55, -.45], [0, .15], [.55, -.45], [.55, 0], [0, .6], [-.55, 0]].map(p => new T.Vector2(...p))), ag = new T.ShapeGeometry(sh); ag.rotateX(-Math.PI / 2);
-  arrows = new T.InstancedMesh(ag, new T.MeshBasicMaterial({color: '#0b7fd0', side: T.DoubleSide, fog: false}), 60); arrows.frustumCulled = false; arrows.count = 0; scene.add(arrows);
-  beacon = new T.Mesh(new T.CylinderGeometry(.7, .7, 60, 16, 1, true), new T.MeshBasicMaterial({color: '#0b7fd0', transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false, fog: false})); beacon.visible = false; scene.add(beacon);
+  lead = GUIDE.make(scene); beacon = lead.beacon;
 }
 let shU = 1e9, shV = 1e9, shR = 0;
 function shade(u, v, R) {                                                 // shadows only around the part that is seen
@@ -134,7 +132,7 @@ function navigate(p) {
   const r = findRoute(startCell(), goalsOf(p)); if (!r) { say('No route'); return false; }
   route = Object.assign(r, {p, pos: 0, show: 1}); auto = false; const e = r.q[r.q.length - 1]; beacon.position.set(e[0], 30, -e[1]); return true;
 }
-function endRoute() { route = null; auto = going = false; arrows.count = 0; ui(); save(); }
+function endRoute() { route = null; auto = going = false; ui(); save(); }
 const SIGN = {on: '<path d="M15 26V5M7 12l8-8 8 8"/>', turn: '<path d="M8 26V12h15M17 5l7 7-7 7"/>', back: '<path d="M22 26V12a7 7 0 0 0-14 0v10M2 17l6 6 6-6"/>'};
 let lastTurn = '';
 function guide() {                                                       // one sign and one distance
@@ -146,15 +144,7 @@ function guide() {                                                       // one 
   if (key !== lastTurn) { lastTurn = key; $('turn').innerHTML = `<svg viewBox="0 0 30 30" aria-hidden="true"><g transform="${side < 0 && sign === 'turn' ? 'translate(30 0) scale(-1 1)' : ''}">${SIGN[sign]}</g></svg>`; $('turn').append(dist); $('turn').setAttribute('aria-label', (sign === 'back' ? 'Turn around' : sign === 'on' ? 'Straight on' : side < 0 ? 'Turn left' : 'Turn right') + (dist && ', ' + dist)); }
   info($('cInfo'), route);
 }
-const O = new T.Object3D();
-function drawArrows(t) {
-  if (!route) return; let n = 0; const s0 = Math.ceil(route.pos / 2.5) * 2.5 + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * 2.5);
-  for (let s = s0; s < Math.min(route.total, route.pos + 70) && n < 60; s += 2.5) {
-    const a = at(route, s), b = at(route, s + .6), z = at(route, s - .6), c = cellOf(a[0], a[1]);
-    O.position.set(a[0], floor[c] / 100 + .07, -a[1]); O.rotation.set(0, -Math.atan2(b[0] - z[0], b[1] - z[1]), 0); O.updateMatrix(); arrows.setMatrixAt(n++, O.matrix);
-  }
-  arrows.count = n; arrows.instanceMatrix.needsUpdate = true;
-}
+const high = (u, v) => { const c = cellOf(u, v); return c >= 0 && cost[c] ? floor[c] / 100 : me.y; };      // guide.js draws the way in 3D
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
@@ -239,11 +229,16 @@ function meDot(c, x, y, yaw, s) {                                         // blu
   c.save(); c.translate(x, y); c.rotate(yaw); const g = c.createRadialGradient(0, 0, 4 * s, 0, 0, 44 * s); g.addColorStop(0, '#0b6fd0b0'); g.addColorStop(1, '#0b6fd000'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 44 * s, -Math.PI / 2 - .5, -Math.PI / 2 + .5); c.closePath(); c.fill(); c.restore();
   c.beginPath(); c.arc(x, y, 11 * s, 0, 7); c.fillStyle = '#fff'; c.shadowColor = '#0006'; c.shadowBlur = 5 * s; c.fill(); c.shadowBlur = 0; c.beginPath(); c.arc(x, y, 8 * s, 0, 7); c.fillStyle = '#0b6fd0'; c.fill();
 }
+const WAY = '#2488ff';
 function way(c, X, k, w, chev) {                                          // route line with arrows on it
   const r = route, end = r.pos + (r.total - r.pos) * (r.show ?? 1), pts = [X(...at(r, r.pos))]; r.q.forEach((q, i) => { if (r.len[i] > r.pos && r.len[i] < end) pts.push(X(...q)); }); pts.push(X(...at(r, end)));
-  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#fff'; c.lineWidth = w + 5; c.stroke(); c.strokeStyle = '#0b6fd0'; c.lineWidth = w; c.stroke();
-  if (!chev) return; const gap = Math.max(4, 30 / k); c.strokeStyle = '#fff'; c.lineWidth = 2.6;
-  for (let s = r.pos + gap * .7; s < end - gap * .4; s += gap) { const a = X(...at(r, s - .8)), b = X(...at(r, s + .8)), t = Math.atan2(b[1] - a[1], b[0] - a[0]), [x, y] = X(...at(r, s)); c.save(); c.translate(x, y); c.rotate(t); c.beginPath(); c.moveTo(-2.5, -4.5); c.lineTo(2.5, 0); c.lineTo(-2.5, 4.5); c.stroke(); c.restore(); }
+  c.save(); c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.lineJoin = 'miter'; c.lineCap = 'butt';
+  c.shadowColor = WAY; c.shadowBlur = chev ? 18 : 8; c.strokeStyle = WAY; c.lineWidth = w; c.stroke(); if (chev) c.stroke(); c.shadowBlur = 0;
+  if (chev) {
+    const gap = Math.max(4, 30 / k); c.strokeStyle = '#fff'; c.lineWidth = 2.4;
+    for (let s = r.pos + gap * .7; s < end - gap * .4; s += gap) { const a = X(...at(r, s - .8)), b = X(...at(r, s + .8)), [x, y] = X(...at(r, s)); c.save(); c.translate(x, y); c.rotate(Math.atan2(b[1] - a[1], b[0] - a[0])); c.beginPath(); c.moveTo(-2, -3.8); c.lineTo(2, 0); c.lineTo(-2, 3.8); c.stroke(); c.restore(); }
+  }
+  c.restore();
 }
 function pin(c, x, y) { c.shadowColor = '#0005'; c.shadowBlur = 6; glyph(c, 'pin', x, y - 20, 48, '#d93025'); c.shadowBlur = 0; }
 function drawMap() { dirty = true; }
@@ -252,8 +247,8 @@ function drawTop() {
   if (!topCam) { topCam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 330); topCam.rotation.x = -Math.PI / 2; }
   const hw = mw / 2 / M.k, hh = mh / 2 / M.k; Object.assign(topCam, {left: -hw, right: hw, top: hh, bottom: -hh}); topCam.updateProjectionMatrix(); topCam.position.set(M.u, 200, -M.v); topCam.updateMatrixWorld();
   if (!fly || !shR) { const need = Math.hypot(hw, hh); shade(M.u, M.v, [95, 190, 380, 760].find(r => r >= need) || 760); }
-  arrows.visible = beacon.visible = look3.dome.visible = false; look3.own.topView.value = 1; ren.render(scene, topCam);
-  mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.clearRect(0, 0, mw, mh); if (route) way(mc, mx, M.k, 8, true);
+  lead.group.visible = look3.dome.visible = false; look3.own.topView.value = 1; ren.render(scene, topCam);
+  mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.clearRect(0, 0, mw, mh); if (route) way(mc, mx, M.k, 10, true);
   mc.font = '600 13px Archivo,sans-serif'; mc.textAlign = 'center'; mc.textBaseline = 'middle'; const used = [], hit = (x, y, w, h) => used.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h), dest = pick || (route && route.p);
   if (dest) { const e = route ? route.q[route.q.length - 1] : [dest.u, dest.v]; used.push([...mx(...e), 26, 34]); }
   marks = []; [...D.places].sort((a, b) => b.h - a.h).forEach(p => {
@@ -384,7 +379,7 @@ function frame(t) {
   requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide(); if (tick % 12 === 0) { top3 ? look3.update(M.u, M.v) : look3.update(me.u, me.v); if (look3.changed) { look3.changed = false; shR = 0; dirty = true; } }
   if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
   if (tick > 150 && !document.hidden && raw < 200) { slow += raw; if (++count === 60) { const ms = slow / 60; $('fps').textContent = Math.round(1000 / ms); if (ms > 30) { if (ratio > 1.25) ratio = 1.25; else if (ratio > 1) ratio = 1; else if (!look3.own.lite.value) look3.own.lite.value = 1; else if (ratio > .7) ratio = .7; size(); } slow = count = 0; } }
-  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); arrows.visible = look3.dome.visible = true; look3.own.topView.value = 0; beacon.visible = !!route; drawArrows(t); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
+  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); look3.dome.visible = true; look3.own.topView.value = 0; lead.draw(route, t, at, high); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
 }
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
