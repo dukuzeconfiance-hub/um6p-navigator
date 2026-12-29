@@ -1,7 +1,7 @@
-/* UM6P campus navigator, realistic test zone. Made from ../app.js: only loading, scene, sun, speed steps and texts differ; the look is in look.js.
+/* UM6P campus navigator, realistic version of the whole campus. Made from app.js of the folder above: loading, scene, sun, speed steps and limits differ; the look and the loading near the visitor are in look.js.
    Frame: u along the campus streets, v across them, in metres. In three.js x = u, y = up, z = -v.
    Yaw 0 looks along +v and grows clockwise. True north is at yaw 41.45 degrees.
-   zone.json, zone.bin and the pictures come from SCRIPTS/navigator/pack_real.py. */
+   campus.json, the .bin files and the pictures come from SCRIPTS/navigator/pack_real.py, map.jpg from render_map.py. */
 {
 const $ = id => document.getElementById(id), T = THREE, EYE = 1.7, WALK = 4, RUN = 11, TURN = 41.45 * Math.PI / 180, KEY = 'um6p-real-test';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -11,17 +11,15 @@ const mapImg = new Image(), keys = {};
 
 // ---------- loading ----------
 async function load() {
-  D = await (await fetch('zone.json')).json(); G = D.grid;
-  const r = await fetch('zone.bin'); if (!r.ok) throw new Error('zone.bin ' + r.status);
+  D = await (await fetch('campus.json')).json(); G = D.grid;
+  const r = await fetch('campus.bin'); if (!r.ok) throw new Error('campus.bin ' + r.status);
   const rd = r.body.getReader(), parts = []; let got = 0;
   for (;;) {
     const {done, value} = await rd.read(); if (done) break;
     parts.push(value); got += value.length; const f = Math.min(1, got / D.bytes);
     $('bar').firstChild.style.width = f * 100 + '%'; $('status').textContent = Math.round(f * 100) + '%';
   }
-  let blob = new Blob(parts); const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-  if (head[0] === 31 && head[1] === 139) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  return blob.arrayBuffer();
+  return LOOK.unzip(new Blob(parts));
 }
 
 // ---------- scene ----------
@@ -160,6 +158,7 @@ function drawArrows(t) {
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
+  Health: 'M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z', Parking: 'M6 3h7a6 6 0 0 1 0 12h-3v6H6zM10 7v4h3a2 2 0 0 0 0-4z',
   search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
   directions: 'M21.71 11.29l-9-9a1 1 0 0 0-1.41 0l-9 9a1 1 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a1 1 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z',
   nav: 'M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z',
@@ -175,7 +174,7 @@ const PATHS = {
   'Eat and shop': 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
   Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
   Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z'
-}, HUE = {Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+}, HUE = {Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
 document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
 
@@ -225,8 +224,8 @@ $('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').queryS
 
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth, innerHeight) / 270;
-function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -110, 150), v: clamp(v, -120, 140), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1000, innerHeight / 1380) * .95;
+function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 480), v: clamp(v, -850, 530), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
 function animate(t) {
   if (fly) {
     const x = clamp((t - fly.t0) / fly.ms, 0, 1), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, {a, b} = fly, far = Math.hypot(b.u - a.u, b.v - a.v), dip = Math.min(.85, far * Math.min(a.k, b.k) / innerWidth * .35) * Math.sin(Math.PI * x);
@@ -265,13 +264,13 @@ function drawTop() {
   meDot(mc, ...mx(me.u, me.v), me.yaw, 1); if (dest) pin(mc, ...mx(...(route ? route.q[route.q.length - 1] : [dest.u, dest.v])));
 }
 let marks = [];
-function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -110, 150); M.v = clamp(v + (y - h) / M.k, -120, 140); dirty = true; }
+function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 480); M.v = clamp(v + (y - h) / M.k, -850, 530); dirty = true; }
 $('zin').onclick = () => flyTo(M.u, M.v, M.k * 1.8, 300); $('zout').onclick = () => flyTo(M.u, M.v, M.k / 1.8, 300);
 const P = new Map(); let drag = 0, lastTap = 0;
 big.onpointerdown = e => { big.setPointerCapture(e.pointerId); if (!P.size) drag = 0; P.set(e.pointerId, [e.clientX, e.clientY]); };
 big.onpointermove = e => {
   const o = P.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY];
-  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -110, 150); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -120, 140); dirty = true; } }
+  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 480); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 530); dirty = true; } }
   else { drag = 99; const q = [...P.entries()].find(x => x[0] !== e.pointerId)[1], a = Math.hypot(o[0] - q[0], o[1] - q[1]), b = Math.hypot(n[0] - q[0], n[1] - q[1]); P.set(e.pointerId, n); if (a > 5) zoomAt(b / a, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); }
 };
 big.onpointercancel = e => P.delete(e.pointerId);
@@ -287,7 +286,7 @@ big.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.c
 const nc = $('mini').firstElementChild.getContext('2d');
 function drawMini() {
   const k = 1.4; nc.setTransform(1, 0, 0, 1, 0, 0); nc.fillStyle = '#f5ead9'; nc.fillRect(0, 0, 224, 224); nc.translate(112, 112); nc.rotate(-me.yaw); const X = (u, v) => [(u - me.u) * k, -(v - me.v) * k];
-  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 330), 1000 * k, 1180 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
+  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1000 * k, 1380 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
 }
 
 // ---------- names over the buildings in 3D ----------
@@ -367,7 +366,7 @@ function startGps() {
   }, e => { if (e.code === 1) { real.off = true; real.fix = false; locIcon(); } }, {enableHighAccuracy: true, maximumAge: 1000});
 }
 $('loc').onclick = () => {
-  phone.trim = 0; phone.level = null; if (real.off) { startGps(); say(window.top !== window ? 'Live location is blocked on claude.ai' : 'Location is off'); } else if (real.out) say('You are outside the test zone'); else real.follow = true;
+  phone.trim = 0; phone.level = null; if (real.off) { startGps(); say(window.top !== window ? 'Live location is blocked on claude.ai' : 'Location is off'); } else if (real.out) say('You are outside the campus'); else real.follow = true;
   locIcon(); if (top3) { flyTo(real.fix && !real.out ? real.u : me.u, real.fix && !real.out ? real.v : me.v, Math.max(M.k, Math.min(innerWidth, innerHeight) / 180)); M.lock = true; } ui();
 };
 
@@ -382,13 +381,13 @@ function move(dt) {
   followPhone(dt); const c = cellOf(me.u, me.v); me.y += ((c >= 0 ? floor[c] / 100 : 0) - me.y) * (1 - Math.exp(-dt * 12));
 }
 function frame(t) {
-  requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide();
+  requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide(); if (tick % 12 === 0) { top3 ? look3.update(M.u, M.v) : look3.update(me.u, me.v); if (look3.changed) { look3.changed = false; shR = 0; dirty = true; } }
   if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
   if (tick > 150 && !document.hidden && raw < 200) { slow += raw; if (++count === 60) { const ms = slow / 60; $('fps').textContent = Math.round(1000 / ms); if (ms > 30) { if (ratio > 1.25) ratio = 1.25; else if (ratio > 1) ratio = 1; else if (!look3.own.lite.value) look3.own.lite.value = 1; else if (ratio > .7) ratio = .7; size(); } slow = count = 0; } }
   cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); arrows.visible = look3.dome.visible = true; look3.own.topView.value = 0; beacon.visible = !!route; drawArrows(t); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
 }
 load().then(async buf => {
-  await build(buf); restore(); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = '../map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
+  await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
   window.nav = {look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
 }).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
