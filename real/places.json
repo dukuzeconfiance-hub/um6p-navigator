@@ -33,6 +33,7 @@
  {"n": "Bowling", "i": "Sport", "c": "#0a7d74", "a": "game jeu games gaming fun entertainment leisure play bowl strike jeux loisirs divertissement jouer amusement بولينغ لعب", "at": ["Bowling"]}
 ],
 "names": {
+ "SD building": "Sustainable Development developments sustainability développement durable",
  "SAP+D School of Architecture": "School of Architecture, Planning & Design sapd architect architects urban planning design architecte urbanisme هندسة معمارية",
  "Riads of Sciences": "riad science",
  "Green Center": "Green building green",
@@ -99,7 +100,7 @@
  {"n": "Green Tech Institute", "g": "Study", "at": [32.2165, -7.9380984], "a": "GTI"},
  {"n": "FMS, Faculty of Medical Sciences", "g": "Study", "at": [32.2163773, -7.9390165], "a": "medicine médecine medical school doctors nursing"},
  {"n": "New Learning Center", "g": "Study", "at": [32.218309, -7.9354858]},
- {"n": "UM6P Sustainable Development Department", "g": "Study", "at": [32.2188732, -7.9355131]},
+ {"n": "Sustainable Development, SD building", "g": "Study", "in": "SD building", "a": "UM6P Sustainable Development Department developments sustainability SD durable développement durabilité environment environnement"},
  {"n": "AgroBioSciences", "g": "Study", "at": [32.218076, -7.9362684], "a": "AgBS laboratory"},
  {"n": "P-Curiosity Lab", "g": "Study", "at": [32.2177874, -7.9366221], "a": "laboratory"},
  {"n": "UM6P Beauty Lab", "g": "Eat and shop", "at": [32.2190628, -7.9387721], "a": "hairdresser"},
