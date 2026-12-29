@@ -43,10 +43,10 @@ function shade(u, v, R) {                                                 // sha
 // ---------- walking ----------
 const cellOf = (u, v) => { const i = Math.floor((u - G.u) / G.cs), j = Math.floor((v - G.v) / G.cs); return i < 0 || j < 0 || i >= G.nx || j >= G.ny ? -1 : j * G.nx + i; };
 const uOf = c => G.u + (c % G.nx + .5) * G.cs, vOf = c => G.v + (Math.floor(c / G.nx) + .5) * G.cs;
-function near(u, v, rad = 60) {                                         // closest free cell
+function near(u, v, rad = 60, most = 255) {                             // closest free cell; most = 200: on paving only
   let best = -1, bd = 1e9; const ci = Math.floor((u - G.u) / G.cs), cj = Math.floor((v - G.v) / G.cs), R = Math.ceil(rad / G.cs);
   for (let r = 0; r <= R && r <= bd + 1; r++) for (let k = -r; k <= r; k++) for (const [i, j] of [[ci + k, cj - r], [ci + k, cj + r], [ci - r, cj + k], [ci + r, cj + k]]) {
-    if (i < 0 || j < 0 || i >= G.nx || j >= G.ny || !cost[j * G.nx + i]) continue; const d = Math.hypot(i - ci, j - cj); if (d < bd) { bd = d; best = j * G.nx + i; }
+    if (i < 0 || j < 0 || i >= G.nx || j >= G.ny || !cost[j * G.nx + i] || cost[j * G.nx + i] > most) continue; const d = Math.hypot(i - ci, j - cj); if (d < bd) { bd = d; best = j * G.nx + i; }
   }
   return best;
 }
@@ -96,6 +96,9 @@ function lineCost(a, b) {                                               // cost 
   for (let i = 0; i <= n; i++) { const c = cellOf(u0 + du * i / n, v0 + dv * i / n); if (!cost[c] || Math.abs(floor[c] - pf) > 45) return Infinity; pf = floor[c]; s += cost[c]; }
   return s / (n + 1) * L * 20;
 }
+function offPath(a, b) {                                                 // does this straight line touch grass or a wall?
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / .2); for (let i = 1; i < n; i++) { const c = cellOf(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n); if (!cost[c] || cost[c] >= 200) return true; } return false;
+}
 function tidy(p) {                                                       // straighten the grid path where that costs nothing
   const key = [p[0]]; let i = 0;
   while (i < p.length - 1) {
@@ -104,7 +107,7 @@ function tidy(p) {                                                       // stra
     key.push(p[best]); i = best;
   }
   let q = key.map(c => [uOf(c), vOf(c)]);
-  for (let more = true; more;) { more = false; for (let k = 1; k < q.length - 1; k++) { const [a, b, c] = [q[k - 1], q[k], q[k + 1]], t = Math.abs(wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))); if (t < .06) { q.splice(k, 1); more = true; break; } } }
+  for (let more = true; more;) { more = false; for (let k = 1; k < q.length - 1; k++) { const [a, b, c] = [q[k - 1], q[k], q[k + 1]], t = Math.abs(wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))); if (t < .06 && !offPath(a, c)) { q.splice(k, 1); more = true; break; } } }
   const len = [0]; for (let k = 1; k < q.length; k++) len.push(len[k - 1] + Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]));
   return {q, len, total: len[len.length - 1], turns: turnsOf(q, len)};
 }
@@ -220,7 +223,9 @@ const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().repla
 function morePlaces() {
   const {names, more, services, later = ''} = D.more; unknown = new Set(plain(later).split(' ')); D.more = more.map(p => {
     const b = p.in && D.places.find(q => q.n === p.in); if (b) return {...b, n: p.n, g: p.g, a: p.a};
-    if (!p.at && !p.uv) return null; const [u, v] = p.uv || toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
+    if (!p.at && !p.uv) return null; const [u, v] = p.uv || toUV(...p.at), c = near(...(p.door || [u, v]), 90, 200), e = !p.door && (D.doors || []).find(e => u > e.box[0] && u < e.box[1] && v > e.box[2] && v < e.box[3]);
+    if (e) { const s = e.at.map(q => Math.hypot(q[0] - u, q[1] - v)), m = Math.min(...s); return {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: e.d.filter((q, i) => s[i] < m + 8)}; }      // inside a building: its nearest entrance
+    return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
   }).filter(Boolean);
   for (const p of D.places) p.a = names[p.n];
   const all = [...D.places, ...D.more]; D.services = services.map(q => ({...q, find: ' ' + plain(q.n + ' ' + q.a) + ' ', at: q.at.map(n => all.find(p => p.n === n)).filter(Boolean)})).filter(q => q.at.length);
