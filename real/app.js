@@ -6,13 +6,13 @@
 const $ = id => document.getElementById(id), T = THREE, EYE = 1.7, WALK = 4, RUN = 11, TURN = 41.45 * Math.PI / 180, KEY = 'um6p-real-test';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const me = {u: -8, v: 14, y: 0, yaw: 1.42, pitch: .06};
-let D, look3, G, floor, cost, scene, cam, ren, sun, route = null, lead, beacon, pick = null, auto = false, run = false, top3 = false, going = false;
+let D, look3, G, floor, cost, scene, cam, ren, sun, route = null, offer = null, lead, beacon, pick = null, auto = false, run = false, top3 = false, going = false;
 const mapImg = new Image(), keys = {};
 
 // ---------- loading ----------
 async function load() {
   D = await (await fetch('campus.json')).json(); G = D.grid;
-  try { D.more = await (await fetch('places.json')).json(); } catch { D.more = {names: {}, more: []}; }
+  try { D.more = await (await fetch('places.json')).json(); } catch { D.more = {names: {}, more: [], services: []}; }
   const r = await fetch('campus.bin'); if (!r.ok) throw new Error('campus.bin ' + r.status);
   const rd = r.body.getReader(), parts = []; let got = 0;
   for (;;) {
@@ -150,6 +150,13 @@ const high = (u, v) => { const c = cellOf(u, v); return c >= 0 && cost[c] ? floo
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
+  ATM: 'M11 17h2v-1h1c.55 0 1-.45 1-1v-3c0-.55-.45-1-1-1h-3v-1h4V8h-2V7h-2v1h-1c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1h3v1H9v2h2v1zm9-13H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4V6h16v12z',
+  Coffee: 'M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z',
+  Cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z',
+  Laundry: 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM7 4a1 1 0 0 0 0 2 1 1 0 0 0 0-2zM10 4a1 1 0 0 0 0 2 1 1 0 0 0 0-2zM12 8a6 6 0 0 0 0 12 6 6 0 0 0 0-12zM9.17 16.83a4 4 0 0 0 5.66-5.66z',
+  Cut: 'M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zM19 3l-6 6 2 2 7-7V3z',
+  Book: 'M12 11.55C9.64 9.35 6.48 8 3 8v11c3.48 0 6.64 1.35 9 3.55 2.36-2.19 5.52-3.55 9-3.55V8c-3.48 0-6.64 1.35-9 3.55zM12 8c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3z',
+  Work: 'M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z',
   Mosque: 'M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4C12.92 3.04 12.46 3 12 3z',
   Health: 'M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z', Parking: 'M6 3h7a6 6 0 0 1 0 12h-3v6H6zM10 7v4h3a2 2 0 0 0 0-4z',
   search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
@@ -167,7 +174,7 @@ const PATHS = {
   'Eat and shop': 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
   Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
   Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z'
-}, HUE = {Mosque: '#1c7a5a', Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+}, HUE = {ATM: '#2e6b3a', Mosque: '#1c7a5a', Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
 document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
 
@@ -179,28 +186,31 @@ const info = (box, r) => { box.innerHTML = icon('walk'); box.append(r ? `${mins(
 
 // ---------- what is on the screen: 3D or top view; place, route or guidance ----------
 function ui() {
-  const c = document.body.classList; c.toggle('top', top3); c.toggle('sheet', !!(pick || route)); c.toggle('go', !!route);
-  $('big').hidden = $('zoom').hidden = $('walk').hidden = !top3; $('mini').hidden = $('labels').hidden = $('run').hidden = top3; $('open').hidden = going; $('turn').hidden = !going; $('card').hidden = !pick && !route;
+  const c = document.body.classList; c.toggle('top', top3); c.toggle('sheet', !!(pick || route || offer)); c.toggle('go', !!route);
+  $('big').hidden = $('zoom').hidden = $('walk').hidden = !top3; $('mini').hidden = $('labels').hidden = $('run').hidden = top3; $('open').hidden = going; $('turn').hidden = !going; $('card').hidden = !pick && !route && !offer;
   $('cDir').hidden = !pick; $('cSee').hidden = !pick; $('cStart').hidden = !route || going; $('cAuto').hidden = !going || (real.follow && real.fix && !real.out); setIcon('cAuto', auto ? 'pause' : 'play');
-  if (pick) { $('cName').textContent = pick.n; info($('cInfo'), pick.way); } else if (route) { $('cName').textContent = route.p.n; info($('cInfo'), route); }
+  if (pick) { $('cName').textContent = pick.n; info($('cInfo'), pick.way); } else if (route) { $('cName').textContent = route.p.n; info($('cInfo'), route); } else if (offer) { $('cName').textContent = offer.n; $('cInfo').textContent = offer.at.length + (offer.at.length > 1 ? ' places' : ' place'); }
   dirty = true;
 }
-function show3D() { top3 = false; fly = null; shR = 0; ui(); }
+function show3D() { top3 = false; offer = null; fly = null; shR = 0; ui(); }
 function showTop() { if (!top3) { top3 = true; shR = 0; M.k = Math.max(M.k0 || 0, Math.min(innerWidth, innerHeight) / 260); M.u = me.u; M.v = me.v; M.lock = true; } ui(); }
 function choose(p) {                                                     // zoom in on the place
   if (route) endRoute(); pick = p; p.way = findRoute(startCell(), goalsOf(p)); showTop(); M.lock = false;
   flyTo(p.u, p.v - 22 * 130 / Math.min(innerWidth, innerHeight), Math.min(innerWidth, innerHeight) / (p.spot ? 90 : 140)); ui();
 }
 function directions(p) {                                                 // zoom out until the person and the destination both fit
-  if (real.fix && !real.out) real.follow = true; if (!navigate(p)) return; pick = null; route.show = 0; showTop(); M.lock = false; fitRoute(); ui();
+  if (real.fix && !real.out) real.follow = true; if (!navigate(p)) return; pick = offer = null; route.show = 0; showTop(); M.lock = false; fitRoute(); ui();
 }
 function fitRoute() {
-  const us = route.q.map(q => q[0]).concat(me.u), vs = route.q.map(q => q[1]).concat(me.v), a = Math.min(...us), b = Math.max(...us), c = Math.min(...vs), d = Math.max(...vs), T0 = 100, B0 = 150, S0 = 66;
-  const k = clamp(Math.min((innerWidth - 2 * S0) / (b - a + 1), (innerHeight - T0 - B0) / (d - c + 1)), minK(), 9); flyTo((a + b) / 2, (c + d) / 2 + (T0 - B0) / 2 / k, k, 1500);
+  fit(route.q.map(q => q[0]).concat(me.u), route.q.map(q => q[1]).concat(me.v), 1500);
+}
+function fit(us, vs, ms) {
+  const a = Math.min(...us), b = Math.max(...us), c = Math.min(...vs), d = Math.max(...vs), T0 = 100, B0 = 150, S0 = 66;
+  const k = clamp(Math.min((innerWidth - 2 * S0) / (b - a + 1), (innerHeight - T0 - B0) / (d - c + 1)), minK(), 9); flyTo((a + b) / 2, (c + d) / 2 + (T0 - B0) / 2 / k, k, ms);
 }
 function start() { going = true; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
 $('cDir').onclick = () => directions(pick); $('cStart').onclick = start; $('cAuto').onclick = () => { auto = !auto; if (top3) M.lock = auto; ui(); };
-$('cX').onclick = () => { if (route) endRoute(); pick = null; ui(); };
+$('cX').onclick = () => { if (route) endRoute(); else if (!pick) offer = null; pick = null; ui(); };
 $('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; place(c, p.spot ? me.yaw : y); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
 $('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); } }; $('walk').onclick = show3D; $('run').onclick = () => { run = !run; $('run').setAttribute('aria-pressed', run); };
 
@@ -208,27 +218,41 @@ $('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); 
 // places.json: other names, and places that are found by their name only (no sign on the map, no name in 3D)
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), shut = s => s.replace(/ /g, '');
 function morePlaces() {
-  const {names, more} = D.more; D.more = more.map(p => {
+  const {names, more, services} = D.more; D.more = more.map(p => {
     const b = p.in && D.places.find(q => q.n === p.in); if (b) return {...b, n: p.n, g: p.g, a: p.a};
     if (!p.at) return null; const [u, v] = toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
   }).filter(Boolean);
   for (const p of D.places) p.a = names[p.n];
-  for (const p of [...D.places, ...D.more]) p.find = ' ' + plain([p.n, p.a || '', p.g, 'UM6P'].join(' ')) + ' ';
+  const all = [...D.places, ...D.more]; D.services = services.map(q => ({...q, find: ' ' + plain(q.n + ' ' + q.a) + ' ', at: q.at.map(n => all.find(p => p.n === n)).filter(Boolean)})).filter(q => q.at.length);
+  for (const p of all) p.own = ' ' + plain(p.n + ' ' + (p.a || '')), p.find = ' ' + plain([p.n, p.a || '', p.g, 'UM6P', ...D.services.filter(q => q.at.includes(p)).map(q => q.n + ' ' + q.a)].join(' ')) + ' ';
 }
 function search(q) {                                                     // whole words first, then the nearest
   const s = plain(q), w = s.split(' '), far = p => Math.hypot(p.u - me.u, p.v - me.v); if (!s) return D.places.map(p => [far(p), p]).sort((a, b) => a[0] - b[0]);
   const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => p.find.includes(' ' + x)) ? 1 : w.every(x => p.find.includes(x)) || (s.length > 2 && shut(p.find).includes(shut(s))) ? 2 : 3;
   return [...D.places, ...D.more].map(p => [far(p), p, rank(p)]).filter(x => x[2] < 3).sort((a, b) => a[2] - b[2] || a[0] - b[0]);
 }
+const FILL = new Set('where what is are can could i we you the a an to do of in on at my me for near nearest closest find get need want have there please looking some go ou est sont je peux puis veux un une le la les des du de au pour trouver plus proche cherche besoin d l j aller'.split(' '));
+const bare = q => plain(q).split(' ').filter(x => !FILL.has(x)).join(' ');     // "where can I eat" -> "eat"
+function services(q) { const s = plain(q), w = s.split(' '); return s.length < 3 ? [] : D.services.filter(x => w.every(y => x.find.includes(' ' + y))).sort((x, y) => plain(y.n).startsWith(s) - plain(x.n).startsWith(s)); }
+function showOffer(x) {
+  if (x.at.length === 1) { $('places').hidden = true; offer = null; return choose(x.at[0]); }                                                  // all the places with this service on the map
+  if (route) endRoute(); pick = null; offer = x; $('places').hidden = true; showTop(); M.lock = false; fit(x.at.map(p => p.u).concat(me.u), x.at.map(p => p.v).concat(me.v), 1100); ui();
+}
 function list(q = '') {
-  const box = $('list'); box.textContent = '';
-  search(q).forEach(([d, p]) => {
-    const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), m = document.createElement('small'); t.className = 'tag'; t.style.background = HUE[p.g]; t.innerHTML = icon(p.g); n.textContent = p.n; m.textContent = meters(d); b.append(t, n, m); b.onclick = () => { $('places').hidden = true; choose(p); }; box.append(b);
-  });
+  const box = $('list'), row = (sign, col, name, small, go) => { const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), m = document.createElement('small'); t.className = 'tag'; t.style.background = col; t.innerHTML = icon(sign); n.textContent = name; m.append(small); b.append(t, n, m); b.onclick = go; box.append(b); return b; };
+  let hit = search(q), sv = services(q); if (!hit.length && !sv.length && bare(q)) { q = bare(q); hit = search(q); sv = services(q); }
+  if (sv.length) {                                                       // a service: its places first, nearest on top, then places with this name
+    const w = plain(q).split(' '), at = new Set(sv.flatMap(x => x.at)), far = p => Math.hypot(p.u - me.u, p.v - me.v);
+    hit = [...[...at].map(p => [far(p), p]).sort((a, b) => a[0] - b[0]), ...hit.filter(([, p]) => !at.has(p) && w.every(x => p.own.includes(' ' + x)))];
+  }
+  box.textContent = ''; box.scrollTop = 0;
+  if (!plain(q)) { const c = document.createElement('div'); c.className = 'chips'; D.services.forEach(x => { const b = document.createElement('button'); b.innerHTML = icon(x.i); b.style.color = x.c; const n = document.createElement('span'); n.textContent = x.n; b.append(n); b.onclick = () => showOffer(x); c.append(b); }); box.append(c); }
+  sv.filter(x => x.at.length > 1).forEach(x => { const b = row(x.i, x.c, x.n, '', () => showOffer(x)); b.className = 'offer'; b.lastChild.innerHTML = x.at.length + ' ' + icon('pin'); });
+  hit.forEach(([d, p]) => row(p.g, HUE[p.g], p.n, meters(d), () => { $('places').hidden = true; offer = null; choose(p); }));
   if (!box.firstChild) { const p = document.createElement('p'); p.style.padding = '16px'; p.textContent = 'No results'; box.append(p); }
 }
 $('open').onclick = () => { $('places').hidden = false; $('find').value = ''; list(); $('find').focus(); }; $('closeList').onclick = () => $('places').hidden = true; $('find').oninput = e => list(e.target.value);
-$('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('button'); if (b) { $('find').blur(); b.click(); } } };
+$('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector(':scope > button'); if (b) { $('find').blur(); b.click(); } } };
 
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
@@ -269,10 +293,10 @@ function drawTop() {
   mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.clearRect(0, 0, mw, mh); if (route) way(mc, mx, M.k, 10, true);
   mc.font = '600 13px Archivo,sans-serif'; mc.textAlign = 'center'; mc.textBaseline = 'middle'; const used = [], hit = (x, y, w, h) => used.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h), dest = pick || (route && route.p);
   if (dest) { const e = route ? route.q[route.q.length - 1] : [dest.u, dest.v]; used.push([...mx(...e), 26, 34]); }
-  marks = []; [...D.places].sort((a, b) => b.h - a.h).forEach(p => {
+  marks = []; [...(offer ? offer.at : D.places)].sort((a, b) => b.h - a.h).forEach(p => {
     if (p === dest) return; const [x, y] = mx(p.u, p.v); if (x < -40 || y < -20 || x > mw + 40 || y > mh + 20 || hit(x, y, 14, 14)) return; used.push([x, y, 14, 14]); marks.push([x, y, p]); mc.globalAlpha = route ? .75 : 1;
-    mc.beginPath(); mc.arc(x, y, 13, 0, 7); mc.fillStyle = HUE[p.g]; mc.fill(); mc.lineWidth = 2; mc.strokeStyle = '#fff'; mc.stroke(); glyph(mc, p.g, x, y, 15, '#fff');
-    const t = p.n.split(',')[0], w = mc.measureText(t).width / 2 + 3; if (M.k > 1.15 && !hit(x, y + 24, w, 8)) { used.push([x, y + 24, w, 8]); mc.lineWidth = 4; mc.lineJoin = 'round'; mc.strokeStyle = '#fff'; mc.strokeText(t, x, y + 24); mc.fillStyle = '#2a211d'; mc.fillText(t, x, y + 24); } mc.globalAlpha = 1;
+    mc.beginPath(); mc.arc(x, y, 13, 0, 7); mc.fillStyle = offer ? offer.c : HUE[p.g]; mc.fill(); mc.lineWidth = 2; mc.strokeStyle = '#fff'; mc.stroke(); glyph(mc, offer ? offer.i : p.g, x, y, 15, '#fff');
+    const t = p.n.split(',')[0], w = mc.measureText(t).width / 2 + 3; if ((offer || M.k > 1.15) && !hit(x, y + 24, w, 8)) { used.push([x, y + 24, w, 8]); mc.lineWidth = 4; mc.lineJoin = 'round'; mc.strokeStyle = '#fff'; mc.strokeText(t, x, y + 24); mc.fillStyle = '#2a211d'; mc.fillText(t, x, y + 24); } mc.globalAlpha = 1;
   });
   meDot(mc, ...mx(me.u, me.v), me.yaw, 1); if (dest) pin(mc, ...mx(...(route ? route.q[route.q.length - 1] : [dest.u, dest.v])));
 }
@@ -402,6 +426,6 @@ function frame(t) {
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
-  window.nav = {search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
+  window.nav = {services, showOffer, list, search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
 }).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
 }

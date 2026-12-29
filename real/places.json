@@ -1,4 +1,31 @@
 {
+"services": [
+ {"n": "Food", "i": "Eat and shop", "c": "#c45a00", "a": "eat restaurant lunch dinner breakfast meal hungry canteen snack manger nourriture repas déjeuner dîner cantine أكل مطعم", "at": ["Restaurant", "Friends Restaurant", "Restaurant CCI", "Zen Eat", "The 5th", "Restaurant SHBM Rihla", "Buvette UM6P et 1337"]},
+ {"n": "Coffee", "i": "Coffee", "c": "#c45a00", "a": "cafe café coffee shop drink tea espresso boire thé قهوة مقهى", "at": ["Friends Restaurant", "Cafe, promenade", "BREWMASTER", "Coffee Shop SHBM", "Ness Ness Learning Coffee Shop"]},
+ {"n": "Groceries", "i": "Cart", "c": "#c45a00", "a": "shop shopping store supermarket market buy épicerie magasin courses acheter supermarché متجر", "at": ["Marjane shop"]},
+ {"n": "ATM", "i": "ATM", "c": "#2e6b3a", "a": "atms bank banque cash money machine withdraw withdrawal gab guichet automatique distributeur argent retrait dab صراف بنك", "at": ["ATM, EMINES", "ATM, CCI restaurant"]},
+ {"n": "Prayer", "i": "Mosque", "c": "#1c7a5a", "a": "pray mosque mosquée masjid prière prier salat مسجد صلاة", "at": ["Mosquée UM6P", "Mosquée, Executive Center", "Mosque, CCI"]},
+ {"n": "Doctor", "i": "Health", "c": "#b3261e", "a": "health medical nurse sick clinic care consultation médecin infirmier malade santé soins طبيب صحة", "at": ["Health Center R-14", "Health Center, east", "Health center Consultation, SHBM", "UM6P Hospital"]},
+ {"n": "Emergency", "i": "Health", "c": "#b3261e", "a": "urgent accident ambulance urgence urgences hospital hôpital مستعجلات", "at": ["UM6P Hospital"]},
+ {"n": "Rehabilitation", "i": "Health", "c": "#b3261e", "a": "physiotherapy rééducation kiné kinésithérapie", "at": ["UM6P Hospitals rehabilitation center"]},
+ {"n": "Laundry", "i": "Laundry", "c": "#a23a6b", "a": "laundromat wash washing machine clothes laverie linge lessive laver غسيل", "at": ["Laundry, R3 bloc", "R8 Laundromat", "R10 Laundromat"]},
+ {"n": "Hair salon", "i": "Cut", "c": "#a23a6b", "a": "hairdresser haircut hair barber beauty coiffeur coiffure cheveux beauté حلاق", "at": ["UM6P Beauty Lab"]},
+ {"n": "Library", "i": "Book", "c": "#5a4fa3", "a": "books read study bibliothèque livres étudier lire مكتبة", "at": ["New Library UM6P"]},
+ {"n": "Parking", "i": "Parking", "c": "#1f5fbf", "a": "park car voiture garer stationnement underground موقف", "at": ["SHBM parking", "Entrée Parking Sous Sol"]},
+ {"n": "Hotel", "i": "Live", "c": "#a23a6b", "a": "room sleep night guest chambre dormir hôtel hébergement فندق", "at": ["DoubleTree by Hilton", "Campus Suites"]},
+ {"n": "Career help", "i": "Work", "c": "#5a4fa3", "a": "career job internship cv emploi stage carrière travail", "at": ["UM6P Career Center"]},
+ {"n": "Human resources", "i": "Work", "c": "#5a4fa3", "a": "HR RH staff ressources humaines", "at": ["Bâtiment RH UM6P"]},
+ {"n": "Auditorium, conference", "i": "Study", "c": "#5a4fa3", "a": "conference hall audi audit auditorium auditoriums amphi amphitheater amphitheatre amphithéâtre auditoire theater theatre théâtre lecture hall seminar séminaire meeting event talk ceremony conférence événement salle مدرج قاعة", "at": ["Auditorium, Conference Center", "Centre de Conférence UM6P"]},
+ {"n": "Gym", "i": "Sport", "c": "#0a7d74", "a": "fitness workout training muscu musculation entraînement", "at": ["Gym"]},
+ {"n": "Swimming", "i": "Sport", "c": "#0a7d74", "a": "swim pool piscine nager natation مسبح", "at": ["Swimming pool"]},
+ {"n": "Football", "i": "Sport", "c": "#0a7d74", "a": "soccer pitch foot terrain كرة القدم", "at": ["Main football pitch", "Football pitches F3 and F4", "Terrains de football F2"]},
+ {"n": "Tennis", "i": "Sport", "c": "#0a7d74", "a": "court terrain", "at": ["North tennis courts", "South tennis courts"]},
+ {"n": "Padel", "i": "Sport", "c": "#0a7d74", "a": "court terrain", "at": ["UM6P Padel", "Padel, Campus 2"]},
+ {"n": "Basketball", "i": "Sport", "c": "#0a7d74", "a": "basket court terrain", "at": ["UM6P Basketball Courts"]},
+ {"n": "Volleyball", "i": "Sport", "c": "#0a7d74", "a": "volley court terrain", "at": ["Volleyball court", "New Volleyball Court"]},
+ {"n": "Handball", "i": "Sport", "c": "#0a7d74", "a": "court terrain", "at": ["Handball courts"]},
+ {"n": "Bowling", "i": "Sport", "c": "#0a7d74", "a": "game jeu", "at": ["Bowling"]}
+],
 "names": {
  "SAP+D School of Architecture": "School of Architecture, Planning & Design sapd",
  "Riads of Sciences": "riad science",
@@ -44,6 +71,8 @@
  "Residence R12": "Résidence R-12 R12 Bloc Residency dorm"
 },
 "more": [
+ {"n": "ATM, EMINES", "g": "ATM", "in": "EMINES, Teaching Center 1"},
+ {"n": "ATM, CCI restaurant", "g": "ATM", "at": [32.2188317, -7.9410291]},
  {"n": "New Library UM6P", "g": "Study", "in": "Learning Center", "a": "library bibliothèque"},
  {"n": "UM6P Career Center", "g": "Study", "in": "Learning Center"},
  {"n": "Executive Education in S&T at UM6P", "g": "Study", "in": "Executive Center, Teaching Center 2"},
