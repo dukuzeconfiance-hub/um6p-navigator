@@ -12,6 +12,7 @@ const mapImg = new Image(), keys = {};
 // ---------- loading ----------
 async function load() {
   D = await (await fetch('campus.json')).json(); G = D.grid;
+  try { D.more = await (await fetch('places.json')).json(); } catch { D.more = {names: {}, more: []}; }
   const r = await fetch('campus.bin'); if (!r.ok) throw new Error('campus.bin ' + r.status);
   const rd = r.body.getReader(), parts = []; let got = 0;
   for (;;) {
@@ -25,7 +26,7 @@ async function load() {
 // ---------- scene ----------
 async function build(buf) {
   floor = new Int16Array(buf, G.floor, G.nx * G.ny); cost = new Uint8Array(buf, G.cost, G.nx * G.ny);
-  scene = new T.Scene(); cam = new T.PerspectiveCamera(68, 1, .2, 2600); cam.rotation.order = 'YXZ';
+  morePlaces(); scene = new T.Scene(); cam = new T.PerspectiveCamera(68, 1, .2, 2600); cam.rotation.order = 'YXZ';
   ren = new T.WebGLRenderer({canvas: $('view'), antialias: true, powerPreference: 'high-performance'});
   ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
   sun = new T.DirectionalLight('#fff', 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06;
@@ -149,6 +150,7 @@ const high = (u, v) => { const c = cellOf(u, v); return c >= 0 && cost[c] ? floo
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
+  Mosque: 'M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4C12.92 3.04 12.46 3 12 3z',
   Health: 'M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z', Parking: 'M6 3h7a6 6 0 0 1 0 12h-3v6H6zM10 7v4h3a2 2 0 0 0 0-4z',
   search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
   directions: 'M21.71 11.29l-9-9a1 1 0 0 0-1.41 0l-9 9a1 1 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a1 1 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z',
@@ -165,7 +167,7 @@ const PATHS = {
   'Eat and shop': 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
   Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
   Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z'
-}, HUE = {Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+}, HUE = {Mosque: '#1c7a5a', Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
 document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
 
@@ -203,9 +205,24 @@ $('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.
 $('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); } }; $('walk').onclick = show3D; $('run').onclick = () => { run = !run; $('run').setAttribute('aria-pressed', run); };
 
 // ---------- search ----------
+// places.json: other names, and places that are found by their name only (no sign on the map, no name in 3D)
+const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), shut = s => s.replace(/ /g, '');
+function morePlaces() {
+  const {names, more} = D.more; D.more = more.map(p => {
+    const b = p.in && D.places.find(q => q.n === p.in); if (b) return {...b, n: p.n, g: p.g, a: p.a};
+    if (!p.at) return null; const [u, v] = toUV(...p.at), c = near(...(p.door || [u, v]), 90); return c < 0 ? null : {n: p.n, g: p.g, a: p.a, u, v, h: 0, goals: [[c % G.nx, Math.floor(c / G.nx)]]};
+  }).filter(Boolean);
+  for (const p of D.places) p.a = names[p.n];
+  for (const p of [...D.places, ...D.more]) p.find = ' ' + plain([p.n, p.a || '', p.g, 'UM6P'].join(' ')) + ' ';
+}
+function search(q) {                                                     // whole words first, then the nearest
+  const s = plain(q), w = s.split(' '), far = p => Math.hypot(p.u - me.u, p.v - me.v); if (!s) return D.places.map(p => [far(p), p]).sort((a, b) => a[0] - b[0]);
+  const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => p.find.includes(' ' + x)) ? 1 : w.every(x => p.find.includes(x)) || (s.length > 2 && shut(p.find).includes(shut(s))) ? 2 : 3;
+  return [...D.places, ...D.more].map(p => [far(p), p, rank(p)]).filter(x => x[2] < 3).sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+}
 function list(q = '') {
-  const box = $('list'), s = q.trim().toLowerCase(); box.textContent = '';
-  D.places.filter(p => (p.n + ' ' + p.g).toLowerCase().includes(s)).map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0]).forEach(([d, p]) => {
+  const box = $('list'); box.textContent = '';
+  search(q).forEach(([d, p]) => {
     const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), m = document.createElement('small'); t.className = 'tag'; t.style.background = HUE[p.g]; t.innerHTML = icon(p.g); n.textContent = p.n; m.textContent = meters(d); b.append(t, n, m); b.onclick = () => { $('places').hidden = true; choose(p); }; box.append(b);
   });
   if (!box.firstChild) { const p = document.createElement('p'); p.style.padding = '16px'; p.textContent = 'No results'; box.append(p); }
@@ -385,6 +402,6 @@ function frame(t) {
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
-  window.nav = {look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
+  window.nav = {search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
 }).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
 }
