@@ -1,0 +1,416 @@
+/* UM6P campus navigator, trial version.
+   Frame: u along the campus streets, v across them, in metres. In three.js x = u, y = up, z = -v.
+   Yaw 0 looks along +v and grows clockwise. True north is at yaw 41.45 degrees.
+   campus.json and campus.bin come from SCRIPTS/navigator/pack_campus.py, map.jpg from render_map.py. */
+{
+const $ = id => document.getElementById(id), T = THREE, EYE = 1.7, WALK = 4, RUN = 11, TURN = 41.45 * Math.PI / 180, KEY = 'um6p-nav-trial';
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const me = {u: 8, v: -10, y: 0, yaw: Math.PI / 2, pitch: 0};
+let D, G, floor, cost, scene, cam, ren, sun, route = null, arrows, beacon, pick = null, auto = false, run = false, top3 = false, going = false;
+const mapImg = new Image(), keys = {};
+
+// ---------- loading ----------
+async function load() {
+  D = await (await fetch('campus.json')).json(); G = D.grid;
+  const r = await fetch('campus.bin'); if (!r.ok) throw new Error('campus.bin ' + r.status);
+  const rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) {
+    const {done, value} = await rd.read(); if (done) break;
+    parts.push(value); got += value.length; const f = Math.min(1, got / D.bytes);
+    $('bar').firstChild.style.width = f * 100 + '%'; $('status').textContent = Math.round(f * 100) + '%';
+  }
+  let blob = new Blob(parts); const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  if (head[0] === 31 && head[1] === 139) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  return blob.arrayBuffer();
+}
+
+// ---------- scene ----------
+const TEX = {ROADS_ASPHALT_GREY: ['asphalt_grey', 2], ROADS_ASPHALT_BROWN: ['asphalt_brown', 2], ROADS_ASPHALT_RED: ['asphalt_red', 2], PAVING_COBBLE: ['porphyry_cobble', 3], PAVING_SAND_COBBLE: ['sand_cobble', 3], PAVING_PINK_PAVERS: ['pink_paver', 2.4], PATHS_PALE_CONCRETE: ['pale_concrete', 3]};
+function build(buf) {
+  floor = new Int16Array(buf, G.floor, G.nx * G.ny); cost = new Uint8Array(buf, G.cost, G.nx * G.ny);
+  scene = new T.Scene(); scene.background = new T.Color('#bcd8e8'); scene.fog = new T.Fog('#d3e2e6', 260, 1100);
+  cam = new T.PerspectiveCamera(68, 1, .2, 1600); cam.rotation.order = 'YXZ';
+  ren = new T.WebGLRenderer({canvas: $('view'), antialias: true, powerPreference: 'high-performance'});
+  ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
+  scene.add(new T.HemisphereLight('#e8f3ff', '#c9a98d', 1.75));
+  sun = new T.DirectionalLight('#fff0dc', 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
+  Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 420}); scene.add(sun, sun.target);
+  const TL = new T.TextureLoader();
+  D.ground.forEach(g => {
+    const p = new Float32Array(buf, g.p, g.n * 3), uv = new Float32Array(g.n * 2), nr = new Float32Array(g.n * 3), t = TEX[g.m], s = t ? t[1] : 1;
+    for (let i = 0; i < g.n; i++) { uv[i * 2] = p[i * 3] / s; uv[i * 2 + 1] = -p[i * 3 + 2] / s; nr[i * 3 + 1] = 1; }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('normal', new T.BufferAttribute(nr, 3)); geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); geo.setIndex(new T.BufferAttribute(new Uint32Array(buf, g.i, g.c), 1));
+    const mat = new T.MeshLambertMaterial({side: T.DoubleSide});
+    if (t) { mat.map = TL.load('textures/' + t[0] + '.jpg'); mat.map.wrapS = mat.map.wrapT = T.RepeatWrapping; mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 8; } else mat.color.setRGB(...g.rgb.map(c => c / 255), T.SRGBColorSpace);
+    const m = new T.Mesh(geo, mat); m.receiveShadow = true; scene.add(m);
+  });
+  const base = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshLambertMaterial({color: '#e9dcc8'})); base.rotation.x = -Math.PI / 2; base.position.y = -4.6; scene.add(base);
+  const mk = tr => { const m = new T.MeshLambertMaterial({vertexColors: true, flatShading: true, side: T.DoubleSide, transparent: tr, depthWrite: !tr});
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2)); diffuseColor.a *= vColor.a;'); }; return m; };
+  const mats = [mk(false), mk(true)];
+  D.tiles.forEach(t => {
+    const geo = new T.BufferGeometry(), nr = new Int8Array(t.n * 4); for (let i = 0; i < t.n; i++) nr[i * 4 + 1] = 127;
+    geo.setAttribute('position', new T.BufferAttribute(new Int16Array(buf, t.p, t.n * 3), 3)); geo.setAttribute('color', new T.BufferAttribute(new Uint8Array(buf, t.c, t.n * 4), 4, true));
+    geo.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(nr, 4), 3, 0, true)); geo.setIndex(new T.BufferAttribute(new (t.big ? Uint32Array : Uint16Array)(buf, t.i, t.k), 1));
+    const m = new T.Mesh(geo, mats[t.t]); m.position.set(...t.o); m.scale.setScalar(t.s); m.castShadow = !t.t; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m);
+  });
+  const sh = new T.Shape([[-.55, -.45], [0, .15], [.55, -.45], [.55, 0], [0, .6], [-.55, 0]].map(p => new T.Vector2(...p))), ag = new T.ShapeGeometry(sh); ag.rotateX(-Math.PI / 2);
+  arrows = new T.InstancedMesh(ag, new T.MeshBasicMaterial({color: '#0b7fd0', side: T.DoubleSide, fog: false}), 60); arrows.frustumCulled = false; arrows.count = 0; scene.add(arrows);
+  beacon = new T.Mesh(new T.CylinderGeometry(.7, .7, 60, 16, 1, true), new T.MeshBasicMaterial({color: '#0b7fd0', transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false, fog: false})); beacon.visible = false; scene.add(beacon);
+}
+let shU = 1e9, shV = 1e9, shR = 0;
+function shade(u, v, R) {                                                 // shadows only around the part that is seen
+  if (R === shR && Math.hypot(u - shU, v - shV) < R * .15) return; const f = R / 95, c = sun.shadow.camera; if (R !== shR) { Object.assign(c, {left: -R, right: R, top: R, bottom: -R, far: 420 * f}); c.updateProjectionMatrix(); } shU = u; shV = v; shR = R;
+  sun.target.position.set(u, 0, -v); sun.position.set(u - 105 * f, 165 * f, -v + 75 * f); sun.target.updateMatrixWorld(); ren.shadowMap.needsUpdate = true;
+}
+
+// ---------- walking ----------
+const cellOf = (u, v) => { const i = Math.floor((u - G.u) / G.cs), j = Math.floor((v - G.v) / G.cs); return i < 0 || j < 0 || i >= G.nx || j >= G.ny ? -1 : j * G.nx + i; };
+const uOf = c => G.u + (c % G.nx + .5) * G.cs, vOf = c => G.v + (Math.floor(c / G.nx) + .5) * G.cs;
+function near(u, v, rad = 60) {                                         // closest free cell
+  let best = -1, bd = 1e9; const ci = Math.floor((u - G.u) / G.cs), cj = Math.floor((v - G.v) / G.cs), R = Math.ceil(rad / G.cs);
+  for (let r = 0; r <= R && r <= bd + 1; r++) for (let k = -r; k <= r; k++) for (const [i, j] of [[ci + k, cj - r], [ci + k, cj + r], [ci - r, cj + k], [ci + r, cj + k]]) {
+    if (i < 0 || j < 0 || i >= G.nx || j >= G.ny || !cost[j * G.nx + i]) continue; const d = Math.hypot(i - ci, j - cj); if (d < bd) { bd = d; best = j * G.nx + i; }
+  }
+  return best;
+}
+function free(u, v, from) {
+  const c = cellOf(u, v); if (c < 0 || !cost[c] || Math.abs(floor[c] - from) > 45) return false;
+  for (const [a, b] of [[.22, 0], [-.22, 0], [0, .22], [0, -.22]]) { const k = cellOf(u + a, v + b); if (k < 0 || !cost[k]) return false; }
+  return true;
+}
+function step(du, dv) {
+  const n = Math.max(1, Math.ceil(Math.hypot(du, dv) / .2)); let moved = false; du /= n; dv /= n;
+  for (let i = 0; i < n; i++) {
+    const f = floor[cellOf(me.u, me.v)];
+    if (free(me.u + du, me.v + dv, f)) { me.u += du; me.v += dv; moved = true; }
+    else if (free(me.u + du, me.v, f)) { me.u += du; moved = true; }
+    else if (free(me.u, me.v + dv, f)) { me.v += dv; moved = true; }
+  }
+  return moved;
+}
+function place(c, yaw) { me.u = uOf(c); me.v = vOf(c); me.y = floor[c] / 100; if (yaw !== undefined) me.yaw = yaw; me.pitch = 0; }
+
+// ---------- routes: shortest comfortable way on the walking grid ----------
+let gs, from, mark, stamp = 0;
+function findRoute(a, goals) {
+  const N = G.nx * G.ny, nx = G.nx; if (!gs) { gs = new Int32Array(N); from = new Int32Array(N); mark = new Int32Array(N); }
+  stamp += 2; const goal = new Set(goals); let gu = 0, gv = 0, R = 0; goals.forEach(c => { gu += c % nx; gv += Math.floor(c / nx); }); gu /= goals.length; gv /= goals.length; goals.forEach(c => R = Math.max(R, Math.hypot(c % nx - gu, Math.floor(c / nx) - gv)));
+  const h = c => Math.floor(Math.max(0, Math.hypot(c % nx - gu, Math.floor(c / nx) - gv) - R) * 99), Q = new Map(); let pr = Math.floor(h(a) / 64), left = 1;
+  const push = (c, f) => { const b = Math.max(pr, Math.floor(f / 64)); let q = Q.get(b); if (!q) Q.set(b, q = []); q.push(c); };
+  const NB = [[1, 0, 100], [-1, 0, 100], [0, 1, 100], [0, -1, 100], [1, 1, 141], [1, -1, 141], [-1, 1, 141], [-1, -1, 141]];
+  gs[a] = 0; mark[a] = stamp; from[a] = -1; push(a, h(a));
+  while (left > 0) {
+    const q = Q.get(pr); if (!q || !q.length) { Q.delete(pr); pr++; continue; }
+    const c = q.pop(); left--; if (mark[c] === stamp + 1) continue; mark[c] = stamp + 1;
+    if (goal.has(c)) { const p = []; for (let x = c; x >= 0; x = from[x]) p.push(x); return tidy(p.reverse()); }
+    const i = c % nx, j = (c - i) / nx;
+    for (const [di, dj, w] of NB) {
+      const x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= nx || y >= G.ny) continue; const n = y * nx + x;
+      if (!cost[n] || mark[n] === stamp + 1 || Math.abs(floor[n] - floor[c]) > 45) continue;
+      if (di && dj && (!cost[c + di] || !cost[c + dj * nx])) continue;
+      const g = gs[c] + w * (cost[c] + cost[n]) / 20 | 0; if (mark[n] === stamp && gs[n] <= g) continue;
+      gs[n] = g; mark[n] = stamp; from[n] = c; push(n, g + h(n)); left++;
+    }
+  }
+  return null;
+}
+function lineCost(a, b) {                                               // cost of the straight line, or Infinity when blocked
+  const u0 = uOf(a), v0 = vOf(a), du = uOf(b) - u0, dv = vOf(b) - v0, L = Math.hypot(du, dv), n = Math.ceil(L / .08); let s = 0, pf = floor[a];
+  for (let i = 0; i <= n; i++) { const c = cellOf(u0 + du * i / n, v0 + dv * i / n); if (!cost[c] || Math.abs(floor[c] - pf) > 45) return Infinity; pf = floor[c]; s += cost[c]; }
+  return s / (n + 1) * L * 20;
+}
+function tidy(p) {                                                       // straighten the grid path where that costs nothing
+  const key = [p[0]]; let i = 0;
+  while (i < p.length - 1) {
+    let best = i + 1;
+    for (let k = 2; i + k < p.length && k < 700; k = Math.ceil(k * 1.35)) { const j = i + k, L = lineCost(p[i], p[j]); if (L <= (gs[p[j]] - gs[p[i]]) * 1.03 + 60) best = j; else if (L === Infinity && k > 60) break; }
+    key.push(p[best]); i = best;
+  }
+  let q = key.map(c => [uOf(c), vOf(c)]);
+  for (let more = true; more;) { more = false; for (let k = 1; k < q.length - 1; k++) { const [a, b, c] = [q[k - 1], q[k], q[k + 1]], t = Math.abs(wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))); if (t < .06) { q.splice(k, 1); more = true; break; } } }
+  const len = [0]; for (let k = 1; k < q.length; k++) len.push(len[k - 1] + Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]));
+  return {q, len, total: len[len.length - 1], turns: turnsOf(q, len)};
+}
+function at(r, s) { s = clamp(s, 0, r.total); let k = 1; while (k < r.len.length - 1 && r.len[k] < s) k++; const a = r.q[k - 1], b = r.q[k] || a, t = (s - r.len[k - 1]) / ((r.len[k] - r.len[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+function turnsOf(q, len) {                                               // compare the direction 6 m before and after each corner
+  const r = {q, len, total: len[len.length - 1]}, out = [];
+  for (let k = 1; k < q.length - 1; k++) {
+    const s = len[k], a = at(r, s - 6), b = at(r, s), c = at(r, s + 6), t = wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]));
+    if (Math.abs(t) < .6) continue; const l = out[out.length - 1];
+    if (l && s - l.s < 8) { if (Math.abs(t) > Math.abs(l.t)) out[out.length - 1] = {s, t}; } else out.push({s, t});
+  }
+  return out;
+}
+function along(r) {                                                      // where we are on the route, searching near the last place
+  let best = 1e9, bs = r.pos || 0;
+  for (let k = 1; k < r.q.length; k++) {
+    if (r.len[k] < (r.pos || 0) - 15 || r.len[k - 1] > (r.pos || 0) + 60) continue;
+    const a = r.q[k - 1], b = r.q[k], L = r.len[k] - r.len[k - 1] || 1, t = clamp(((me.u - a[0]) * (b[0] - a[0]) + (me.v - a[1]) * (b[1] - a[1])) / (L * L), 0, 1), d = Math.hypot(me.u - a[0] - (b[0] - a[0]) * t, me.v - a[1] - (b[1] - a[1]) * t);
+    if (d < best) { best = d; bs = r.len[k - 1] + L * t; }
+  }
+  r.pos = bs; r.off = best; return r;
+}
+const goalsOf = p => p.goals.map(([i, j]) => j * G.nx + i), startCell = () => near(me.u, me.v);
+const mins = m => Math.max(1, Math.round(m / 78)), meters = m => m < 95 ? Math.max(5, Math.round(m / 5) * 5) + ' m' : Math.round(m / 10) * 10 + ' m';
+function navigate(p) {
+  const r = findRoute(startCell(), goalsOf(p)); if (!r) { say('No route'); return false; }
+  route = Object.assign(r, {p, pos: 0, show: 1}); auto = false; const e = r.q[r.q.length - 1]; beacon.position.set(e[0], 30, -e[1]); return true;
+}
+function endRoute() { route = null; auto = going = false; arrows.count = 0; ui(); save(); }
+const SIGN = {on: '<path d="M15 26V5M7 12l8-8 8 8"/>', turn: '<path d="M8 26V12h15M17 5l7 7-7 7"/>', back: '<path d="M22 26V12a7 7 0 0 0-14 0v10M2 17l6 6 6-6"/>'};
+let lastTurn = '';
+function guide() {                                                       // one sign and one distance
+  if (!route || !going) return; along(route);
+  if (route.off > 9 && !auto) { navigate(route.p); ui(); return; }
+  const rest = route.total - route.pos; if (rest < 4) { const n = route.p.n; endRoute(); say('✓ ' + n); return; }
+  const n = route.turns.find(x => x.s > route.pos + 1.5), d = n ? n.s - route.pos : rest, w = at(route, route.pos + 4), o = at(route, route.pos), face = wrap(Math.atan2(w[0] - o[0], w[1] - o[1]) - me.yaw), lost = !auto && Math.abs(face) > 1.05;
+  const side = lost ? face : n && d <= 40 ? n.t : 0, sign = lost && Math.abs(face) > 2.3 ? 'back' : side ? 'turn' : 'on', dist = lost ? '' : meters(d), key = sign + (side < 0) + dist;
+  if (key !== lastTurn) { lastTurn = key; $('turn').innerHTML = `<svg viewBox="0 0 30 30" aria-hidden="true"><g transform="${side < 0 && sign === 'turn' ? 'translate(30 0) scale(-1 1)' : ''}">${SIGN[sign]}</g></svg>`; $('turn').append(dist); $('turn').setAttribute('aria-label', (sign === 'back' ? 'Turn around' : sign === 'on' ? 'Straight on' : side < 0 ? 'Turn left' : 'Turn right') + (dist && ', ' + dist)); }
+  info($('cInfo'), route);
+}
+const O = new T.Object3D();
+function drawArrows(t) {
+  if (!route) return; let n = 0; const s0 = Math.ceil(route.pos / 2.5) * 2.5 + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * 2.5);
+  for (let s = s0; s < Math.min(route.total, route.pos + 70) && n < 60; s += 2.5) {
+    const a = at(route, s), b = at(route, s + .6), z = at(route, s - .6), c = cellOf(a[0], a[1]);
+    O.position.set(a[0], floor[c] / 100 + .07, -a[1]); O.rotation.set(0, -Math.atan2(b[0] - z[0], b[1] - z[1]), 0); O.updateMatrix(); arrows.setMatrixAt(n++, O.matrix);
+  }
+  arrows.count = n; arrows.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- symbols (24 x 24, the usual map signs) ----------
+const PATHS = {
+  search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
+  directions: 'M21.71 11.29l-9-9a1 1 0 0 0-1.41 0l-9 9a1 1 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a1 1 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z',
+  nav: 'M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z',
+  loc: 'M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z',
+  noloc: 'M20.94 11A8.994 8.994 0 0 0 13 3.06V1h-2v2.06c-1.13.12-2.19.46-3.16.97l1.5 1.5A6.995 6.995 0 0 1 18.47 14.66l1.5 1.5c.5-.97.84-2.03.97-3.16H23v-2h-2.06zM3 4.27l2.04 2.04A8.9 8.9 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06c1.77-.2 3.38-.91 4.69-1.98L19.73 21 21 19.73 4.27 3 3 4.27zm13.27 13.27A6.995 6.995 0 0 1 6.46 7.73l9.81 9.81z',
+  run: 'M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z',
+  walk: 'M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7',
+  person: 'M12 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.5 9A1.5 1.5 0 0 0 7 10.5V15h2v7h6v-7h2v-4.5A1.5 1.5 0 0 0 15.5 9z',
+  close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z', back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z',
+  play: 'M8 5v14l11-7z', pause: 'M6 19h4V5H6zm8-14v14h4V5z', plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z', minus: 'M19 13H5v-2h14z',
+  pin: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z',
+  Study: 'M5 13.18v4L12 21l7-3.82v-4L12 17zM12 3L1 9l11 6 9-4.91V17h2V9z',
+  'Eat and shop': 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
+  Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
+  Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z'
+}, HUE = {Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
+document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
+
+// ---------- small things ----------
+let noteT; function say(t) { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => $('note').hidden = true, 3200); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({u: me.u, v: me.v, yaw: me.yaw})); } catch {} }
+function restore() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && [s.u, s.v, s.yaw].every(Number.isFinite) && cost[cellOf(s.u, s.v)]) Object.assign(me, {u: s.u, v: s.v, yaw: s.yaw}); } catch {} }
+const info = (box, r) => { box.innerHTML = icon('walk'); box.append(r ? `${mins(r.total - (r.pos || 0))} min · ${meters(r.total - (r.pos || 0))}` : '–'); };
+
+// ---------- what is on the screen: 3D or top view; place, route or guidance ----------
+function ui() {
+  const c = document.body.classList; c.toggle('top', top3); c.toggle('sheet', !!(pick || route)); c.toggle('go', !!route);
+  $('big').hidden = $('zoom').hidden = $('walk').hidden = !top3; $('mini').hidden = $('labels').hidden = $('run').hidden = top3; $('open').hidden = going; $('turn').hidden = !going; $('card').hidden = !pick && !route;
+  $('cDir').hidden = !pick; $('cSee').hidden = !pick; $('cStart').hidden = !route || going; $('cAuto').hidden = !going || (real.follow && real.fix && !real.out); setIcon('cAuto', auto ? 'pause' : 'play');
+  if (pick) { $('cName').textContent = pick.n; info($('cInfo'), pick.way); } else if (route) { $('cName').textContent = route.p.n; info($('cInfo'), route); }
+  dirty = true;
+}
+function show3D() { top3 = false; fly = null; shR = 0; ui(); }
+function showTop() { if (!top3) { top3 = true; shR = 0; M.k = Math.max(M.k0 || 0, Math.min(innerWidth, innerHeight) / 260); M.u = me.u; M.v = me.v; M.lock = true; } ui(); }
+function choose(p) {                                                     // zoom in on the place
+  if (route) endRoute(); pick = p; p.way = findRoute(startCell(), goalsOf(p)); showTop(); M.lock = false;
+  flyTo(p.u, p.v - 22 * 130 / Math.min(innerWidth, innerHeight), Math.min(innerWidth, innerHeight) / (p.spot ? 90 : 140)); ui();
+}
+function directions(p) {                                                 // zoom out until the person and the destination both fit
+  if (real.fix && !real.out) real.follow = true; if (!navigate(p)) return; pick = null; route.show = 0; showTop(); M.lock = false; fitRoute(); ui();
+}
+function fitRoute() {
+  const us = route.q.map(q => q[0]).concat(me.u), vs = route.q.map(q => q[1]).concat(me.v), a = Math.min(...us), b = Math.max(...us), c = Math.min(...vs), d = Math.max(...vs), T0 = 100, B0 = 150, S0 = 66;
+  const k = clamp(Math.min((innerWidth - 2 * S0) / (b - a + 1), (innerHeight - T0 - B0) / (d - c + 1)), minK(), 9); flyTo((a + b) / 2, (c + d) / 2 + (T0 - B0) / 2 / k, k, 1500);
+}
+function start() { going = true; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
+$('cDir').onclick = () => directions(pick); $('cStart').onclick = start; $('cAuto').onclick = () => { auto = !auto; if (top3) M.lock = auto; ui(); };
+$('cX').onclick = () => { if (route) endRoute(); pick = null; ui(); };
+$('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; place(c, p.spot ? me.yaw : y); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
+$('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); } }; $('walk').onclick = show3D; $('run').onclick = () => { run = !run; $('run').setAttribute('aria-pressed', run); };
+
+// ---------- search ----------
+function list(q = '') {
+  const box = $('list'), s = q.trim().toLowerCase(); box.textContent = '';
+  D.places.filter(p => (p.n + ' ' + p.g).toLowerCase().includes(s)).map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0]).forEach(([d, p]) => {
+    const b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), m = document.createElement('small'); t.className = 'tag'; t.style.background = HUE[p.g]; t.innerHTML = icon(p.g); n.textContent = p.n; m.textContent = meters(d); b.append(t, n, m); b.onclick = () => { $('places').hidden = true; choose(p); }; box.append(b);
+  });
+  if (!box.firstChild) { const p = document.createElement('p'); p.style.padding = '16px'; p.textContent = 'No results'; box.append(p); }
+}
+$('open').onclick = () => { $('places').hidden = false; $('find').value = ''; list(); $('find').focus(); }; $('closeList').onclick = () => $('places').hidden = true; $('find').oninput = e => list(e.target.value);
+$('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('button'); if (b) { $('find').blur(); b.click(); } } };
+
+// ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
+const M = {u: 0, v: 0, k: 1, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1000, innerHeight / 1180) * .95;
+function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 480), v: clamp(v, -850, 330), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
+function animate(t) {
+  if (fly) {
+    const x = clamp((t - fly.t0) / fly.ms, 0, 1), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, {a, b} = fly, far = Math.hypot(b.u - a.u, b.v - a.v), dip = Math.min(.85, far * Math.min(a.k, b.k) / innerWidth * .35) * Math.sin(Math.PI * x);
+    M.k = Math.max(minK(), Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * e - dip)); M.u = a.u + (b.u - a.u) * e; M.v = a.v + (b.v - a.v) * e; if (route) route.show = Math.max(route.show, clamp((x - .35) / .65, 0, 1)); if (x === 1) { fly = null; if (route) route.show = 1; } dirty = true;
+  } else if (M.lock && Math.hypot(M.u - me.u, M.v - me.v) > .05) { M.u = me.u; M.v = me.v; dirty = true; }
+  M.k0 = 0;
+}
+const mx = (u, v) => [mw / 2 + (u - M.u) * M.k, mh / 2 - (v - M.v) * M.k];
+function glyph(c, n, x, y, s, col) { c.save(); c.translate(x - s / 2, y - s / 2); c.scale(s / 24, s / 24); c.fillStyle = col; c.fill(P2[n] || (P2[n] = new Path2D(PATHS[n])), 'nonzero'); c.restore(); }
+function meDot(c, x, y, yaw, s) {                                         // blue dot with the direction the person looks to
+  c.save(); c.translate(x, y); c.rotate(yaw); const g = c.createRadialGradient(0, 0, 4 * s, 0, 0, 44 * s); g.addColorStop(0, '#0b6fd0b0'); g.addColorStop(1, '#0b6fd000'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 44 * s, -Math.PI / 2 - .5, -Math.PI / 2 + .5); c.closePath(); c.fill(); c.restore();
+  c.beginPath(); c.arc(x, y, 11 * s, 0, 7); c.fillStyle = '#fff'; c.shadowColor = '#0006'; c.shadowBlur = 5 * s; c.fill(); c.shadowBlur = 0; c.beginPath(); c.arc(x, y, 8 * s, 0, 7); c.fillStyle = '#0b6fd0'; c.fill();
+}
+function way(c, X, k, w, chev) {                                          // route line with arrows on it
+  const r = route, end = r.pos + (r.total - r.pos) * (r.show ?? 1), pts = [X(...at(r, r.pos))]; r.q.forEach((q, i) => { if (r.len[i] > r.pos && r.len[i] < end) pts.push(X(...q)); }); pts.push(X(...at(r, end)));
+  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#fff'; c.lineWidth = w + 5; c.stroke(); c.strokeStyle = '#0b6fd0'; c.lineWidth = w; c.stroke();
+  if (!chev) return; const gap = Math.max(4, 30 / k); c.strokeStyle = '#fff'; c.lineWidth = 2.6;
+  for (let s = r.pos + gap * .7; s < end - gap * .4; s += gap) { const a = X(...at(r, s - .8)), b = X(...at(r, s + .8)), t = Math.atan2(b[1] - a[1], b[0] - a[0]), [x, y] = X(...at(r, s)); c.save(); c.translate(x, y); c.rotate(t); c.beginPath(); c.moveTo(-2.5, -4.5); c.lineTo(2.5, 0); c.lineTo(-2.5, 4.5); c.stroke(); c.restore(); }
+}
+function pin(c, x, y) { c.shadowColor = '#0005'; c.shadowBlur = 6; glyph(c, 'pin', x, y - 20, 48, '#d93025'); c.shadowBlur = 0; }
+function drawMap() { dirty = true; }
+function drawTop() {
+  const dpr = Math.min(2, devicePixelRatio || 1); mw = innerWidth; mh = innerHeight; if (big.width !== Math.round(mw * dpr) || big.height !== Math.round(mh * dpr)) { big.width = Math.round(mw * dpr); big.height = Math.round(mh * dpr); }
+  if (!topCam) { topCam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 330); topCam.rotation.x = -Math.PI / 2; }
+  const hw = mw / 2 / M.k, hh = mh / 2 / M.k; Object.assign(topCam, {left: -hw, right: hw, top: hh, bottom: -hh}); topCam.updateProjectionMatrix(); topCam.position.set(M.u, 200, -M.v); topCam.updateMatrixWorld();
+  if (!fly || !shR) { const need = Math.hypot(hw, hh); shade(M.u, M.v, [95, 190, 380, 760].find(r => r >= need) || 760); }
+  arrows.visible = beacon.visible = false; ren.render(scene, topCam);
+  mc.setTransform(dpr, 0, 0, dpr, 0, 0); mc.clearRect(0, 0, mw, mh); if (route) way(mc, mx, M.k, 8, true);
+  mc.font = '600 13px Archivo,sans-serif'; mc.textAlign = 'center'; mc.textBaseline = 'middle'; const used = [], hit = (x, y, w, h) => used.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h), dest = pick || (route && route.p);
+  if (dest) { const e = route ? route.q[route.q.length - 1] : [dest.u, dest.v]; used.push([...mx(...e), 26, 34]); }
+  marks = []; [...D.places].sort((a, b) => b.h - a.h).forEach(p => {
+    if (p === dest) return; const [x, y] = mx(p.u, p.v); if (x < -40 || y < -20 || x > mw + 40 || y > mh + 20 || hit(x, y, 14, 14)) return; used.push([x, y, 14, 14]); marks.push([x, y, p]); mc.globalAlpha = route ? .75 : 1;
+    mc.beginPath(); mc.arc(x, y, 13, 0, 7); mc.fillStyle = HUE[p.g]; mc.fill(); mc.lineWidth = 2; mc.strokeStyle = '#fff'; mc.stroke(); glyph(mc, p.g, x, y, 15, '#fff');
+    const t = p.n.split(',')[0], w = mc.measureText(t).width / 2 + 3; if (M.k > 1.15 && !hit(x, y + 24, w, 8)) { used.push([x, y + 24, w, 8]); mc.lineWidth = 4; mc.lineJoin = 'round'; mc.strokeStyle = '#fff'; mc.strokeText(t, x, y + 24); mc.fillStyle = '#2a211d'; mc.fillText(t, x, y + 24); } mc.globalAlpha = 1;
+  });
+  meDot(mc, ...mx(me.u, me.v), me.yaw, 1); if (dest) pin(mc, ...mx(...(route ? route.q[route.q.length - 1] : [dest.u, dest.v])));
+}
+let marks = [];
+function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 480); M.v = clamp(v + (y - h) / M.k, -850, 330); dirty = true; }
+$('zin').onclick = () => flyTo(M.u, M.v, M.k * 1.8, 300); $('zout').onclick = () => flyTo(M.u, M.v, M.k / 1.8, 300);
+const P = new Map(); let drag = 0, lastTap = 0;
+big.onpointerdown = e => { big.setPointerCapture(e.pointerId); if (!P.size) drag = 0; P.set(e.pointerId, [e.clientX, e.clientY]); };
+big.onpointermove = e => {
+  const o = P.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY];
+  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 480); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 330); dirty = true; } }
+  else { drag = 99; const q = [...P.entries()].find(x => x[0] !== e.pointerId)[1], a = Math.hypot(o[0] - q[0], o[1] - q[1]), b = Math.hypot(n[0] - q[0], n[1] - q[1]); P.set(e.pointerId, n); if (a > 5) zoomAt(b / a, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); }
+};
+big.onpointercancel = e => P.delete(e.pointerId);
+big.onpointerup = e => {
+  if (!P.delete(e.pointerId) || drag > 6 || P.size) return; const now = performance.now(), x = e.clientX, y = e.clientY; if (now - lastTap < 300) { lastTap = 0; clearTimeout(big.tap); zoomAt(2, x, y); return; } lastTap = now; if (going) return;
+  const m = marks.map(q => [Math.hypot(q[0] - x, q[1] - y), q[2]]).sort((a, b) => a[0] - b[0])[0], u = M.u + (x - mw / 2) / M.k, v = M.v - (y - mh / 2) / M.k;
+  big.tap = setTimeout(() => {                                            // wait a moment: a second tap means zoom
+    if (m && m[0] < 24) return choose(m[1]); const c = cellOf(u, v), h = D.places.map(p => [Math.hypot(p.u - u, p.v - v), p]).sort((a, b) => a[0] - b[0])[0]; if (h[0] < (c >= 0 && cost[c] ? 6 : 34)) return choose(h[1]);
+    const n = near(u, v); if (n >= 0) choose({n: 'Dropped pin', g: 'Outdoors', u: uOf(n), v: vOf(n), h: 0, spot: true, goals: [[n % G.nx, Math.floor(n / G.nx)]]});
+  }, 300);
+};
+big.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); };
+const nc = $('mini').firstElementChild.getContext('2d');
+function drawMini() {
+  const k = 1.4; nc.setTransform(1, 0, 0, 1, 0, 0); nc.fillStyle = '#f5ead9'; nc.fillRect(0, 0, 224, 224); nc.translate(112, 112); nc.rotate(-me.yaw); const X = (u, v) => [(u - me.u) * k, -(v - me.v) * k];
+  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 330), 1000 * k, 1180 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
+}
+
+// ---------- names over the buildings in 3D ----------
+const tags = [], V = new T.Vector3();
+function names() {
+  const w = innerWidth, h = innerHeight; let i = 0; const used = [];
+  for (const [d, p] of D.places.map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0])) {
+    if (d > 100 || i > 2) break; V.set(p.u, clamp(p.h * .55, 2.4, 6), -p.v).project(cam); if (V.z > 1 || Math.abs(V.x) > .9 || Math.abs(V.y) > .7) continue;
+    const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h; if (used.some(q => Math.abs(q[0] - x) < 190 && Math.abs(q[1] - y) < 30)) continue; used.push([x, y]);
+    let s = tags[i]; if (!s) { s = tags[i] = document.createElement('span'); $('labels').append(s); } i++; const t = p.n.split(',')[0]; if (s.textContent !== t) s.textContent = t; s.hidden = false; s.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  }
+  for (; i < tags.length; i++) tags[i].hidden = true;
+}
+
+// ---------- controls ----------
+const cv = $('view'), stick = {x: 0, y: 0, id: null}; let look = null;
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); if (!look) look = {id: e.pointerId, x: e.clientX, y: e.clientY}; cv.focus({preventScroll: true}); };
+cv.onpointermove = e => { if (!look || look.id !== e.pointerId) return; const k = e.pointerType === 'touch' ? .0052 : .0035, dx = (e.clientX - look.x) * k, dy = (e.clientY - look.y) * k * .8; if (phone.live) { phone.trim = wrap(phone.trim - dx); phone.level -= dy; } else { me.yaw = wrap(me.yaw - dx); me.pitch = clamp(me.pitch + dy, -1.1, 1.1); } look.x = e.clientX; look.y = e.clientY; };
+cv.onpointerup = cv.onpointercancel = e => { if (look && look.id === e.pointerId) { look = null; save(); } };
+const sk = $('stick'), knob = sk.firstElementChild, setStick = e => { const r = sk.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 42, y = (e.clientY - r.top - r.height / 2) / 42; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
+sk.onpointerdown = e => { sk.setPointerCapture(e.pointerId); stick.id = e.pointerId; setStick(e); }; sk.onpointermove = e => { if (stick.id === e.pointerId) setStick(e); };
+sk.onpointerup = sk.onpointercancel = () => { stick.x = stick.y = 0; stick.id = null; knob.style.transform = ''; save(); };
+addEventListener('keydown', e => {
+  if (e.code === 'Escape') { if (!$('places').hidden) $('places').hidden = true; else if (pick) $('cX').click(); else if (top3) show3D(); return; } if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; keys[e.code] = true; if (/^Arrow/.test(e.code)) e.preventDefault();
+  if (top3 && (e.key === '+' || e.key === '=')) $('zin').click(); if (top3 && e.key === '-') $('zout').click(); if (!e.repeat && (e.key === 'm' || e.key === 'M')) top3 ? show3D() : $('mini').click();
+});
+addEventListener('keyup', e => { keys[e.code] = false; save(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+function size() { const w = innerWidth, h = innerHeight; ren.setPixelRatio(ratio); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; }
+let ratio = Math.min(1.75, devicePixelRatio || 1);
+
+// ---------- the view follows the phone: compass gives the direction, the tilt gives up and down ----------
+const phone = {on: false, live: false, abs: false, off: null, trim: 0, level: null, yaw: 0, pitch: 0, t0: 0, tries: 0}, RAD = Math.PI / 180;
+function pose(e) {                                                       // direction the back of the phone points to, in the sensor's own frame (x east, y north, z up)
+  const a = e.alpha * RAD, b = e.beta * RAD, g = e.gamma * RAD, [sa, ca, sb, cb, sg, cg] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b), Math.sin(g), Math.cos(g)];
+  const X = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg], Y = [-cb * sa, ca * cb, sb], F = [-(ca * sg + cg * sa * sb), -(sa * sg - ca * cg * sb), -cb * cg];
+  const s = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * RAD, U = Y.map((y, i) => y * Math.cos(s) + X[i] * Math.sin(s)), k = Math.max(0, -F[2]);
+  return {head: Math.atan2(F[0] + U[0] * k, F[1] + U[1] * k), top: Math.atan2(Y[0], Y[1]), flat: Math.hypot(Y[0], Y[1]), pitch: Math.asin(clamp(F[2], -1, 1))};   // held low, the upper edge of the screen counts
+}
+function onPose(e) {
+  if (!phone.on || e.alpha === null || e.beta === null) return; const c = e.webkitCompassHeading, isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true;
+  if (isAbs) phone.abs = true; else if (phone.abs) return;
+  const p = pose(e);
+  if (isAbs) phone.off = TURN;
+  else if (Number.isFinite(c) && c >= 0 && !(e.webkitCompassAccuracy < 0)) { const o = wrap(c * RAD + TURN - p.top); if (phone.off === null) phone.off = o; else if (p.flat > .35) phone.off = wrap(phone.off + wrap(o - phone.off) * .04); }
+  else if (phone.off === null) { if (performance.now() - phone.t0 < 900) return; phone.off = wrap(me.yaw - p.head); }
+  if (phone.level === null) phone.level = clamp(p.pitch, -1, .3);
+  phone.yaw = wrap(p.head + phone.off); phone.pitch = p.pitch; phone.live = true;
+}
+function followPhone(dt) {
+  if (!phone.on || !phone.live) return; const k = 1 - Math.exp(-dt * 11);
+  me.yaw = wrap(me.yaw + wrap(phone.yaw + phone.trim - me.yaw) * k); me.pitch += (clamp(phone.pitch - phone.level, -1.3, 1.3) - me.pitch) * k;
+}
+function stopPhone() { phone.on = phone.live = false; removeEventListener('deviceorientationabsolute', onPose); removeEventListener('deviceorientation', onPose); }
+let asked = false, busy = false;
+async function startPhone(tap) {                                         // always on: tried at the start, then again on the first taps (iPhones and claude.ai want a tap)
+  if (phone.on || busy || phone.tries > 4) return; busy = true;
+  try {
+    if (tap && !asked && window.top !== window && window.claude && claude.use) { const pm = await claude.use('permissions'); if (pm && pm.request) await pm.request(['motion']); asked = true; }
+    if (!DeviceOrientationEvent.requestPermission || await DeviceOrientationEvent.requestPermission() === 'granted') {
+      Object.assign(phone, {on: true, live: false, abs: false, off: null, trim: 0, level: null, t0: performance.now()}); addEventListener('deviceorientationabsolute', onPose); addEventListener('deviceorientation', onPose); setTimeout(() => { if (phone.on && !phone.live) stopPhone(); }, 2500);
+    }
+  } catch {} busy = false; if (tap) phone.tries++;
+}
+function alwaysOn() {
+  startGps(); if (!window.DeviceOrientationEvent || !matchMedia('(any-pointer:coarse)').matches) return; startPhone(false); const t = () => { if (!phone.on) startPhone(true); }; addEventListener('click', t, true); addEventListener('touchend', t, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !phone.on) startPhone(false); });
+}
+
+// ---------- live position: always on wherever the browser allows it ----------
+const real = {fix: false, follow: true, out: false, off: false, id: null, u: 0, v: 0};
+const toUV = (lat, lon) => { const x = (lon + 7.9370) * 94178.3 + 196.4, y = (lat - 32.2185) * 110852 + 249.9, c = Math.cos(TURN), s = Math.sin(TURN); return [x * c + y * s, -x * s + y * c]; };
+function locIcon() { $('loc').classList.toggle('on', real.fix && real.follow && !real.out); setIcon('loc', real.off || real.out ? 'noloc' : 'loc'); }
+function startGps() {
+  if (!navigator.geolocation) { real.off = true; return locIcon(); } if (real.id !== null) navigator.geolocation.clearWatch(real.id);
+  real.id = navigator.geolocation.watchPosition(p => {
+    const [u, v] = toUV(p.coords.latitude, p.coords.longitude), c = near(u, v), first = !real.fix; real.off = false; real.out = c < 0; real.fix = true; if (c >= 0) { real.u = uOf(c); real.v = vOf(c); if (first && real.follow) { place(c); if (top3 && M.lock) flyTo(me.u, me.v, M.k); } } locIcon(); ui();
+  }, e => { if (e.code === 1) { real.off = true; real.fix = false; locIcon(); } }, {enableHighAccuracy: true, maximumAge: 1000});
+}
+$('loc').onclick = () => {
+  phone.trim = 0; phone.level = null; if (real.off) { startGps(); say(window.top !== window ? 'Live location is blocked on claude.ai' : 'Location is off'); } else if (real.out) say('You are outside the campus'); else real.follow = true;
+  locIcon(); if (top3) { flyTo(real.fix && !real.out ? real.u : me.u, real.fix && !real.out ? real.v : me.v, Math.max(M.k, Math.min(innerWidth, innerHeight) / 180)); M.lock = true; } ui();
+};
+
+// ---------- every frame ----------
+let last = 0, tick = 0, slow = 0, count = 0, seen = '';
+function move(dt) {
+  const f = top3 ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y, r = top3 ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x; if (!top3) me.yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 1.8;
+  const l = Math.hypot(f, r), sp = (run || keys.ShiftLeft || keys.ShiftRight ? RUN : WALK) * dt;
+  if (l > .08) { if (auto) { auto = false; ui(); } if (real.follow && real.fix) { real.follow = false; locIcon(); ui(); } const k = sp / Math.max(1, l), s = Math.sin(me.yaw), c = Math.cos(me.yaw); step((f * s + r * c) * k, (f * c - r * s) * k); }
+  else if (real.follow && real.fix && !real.out) { const k = 1 - Math.exp(-dt * 3); me.u += (real.u - me.u) * k; me.v += (real.v - me.v) * k; }
+  else if (auto && route) { route.pos = Math.min(route.total, route.pos + sp * 1.25); [me.u, me.v] = at(route, route.pos); const q = at(route, route.pos + 5); if (!phone.live) { me.yaw = wrap(me.yaw + wrap(Math.atan2(q[0] - me.u, q[1] - me.v) - me.yaw) * (1 - Math.exp(-dt * 3.2))); me.pitch *= .95; } }
+  followPhone(dt); const c = cellOf(me.u, me.v); me.y += ((c >= 0 ? floor[c] / 100 : 0) - me.y) * (1 - Math.exp(-dt * 12));
+}
+function frame(t) {
+  requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide();
+  if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
+  if (!document.hidden && raw < 200) { slow += raw; if (++count === 60) { if (slow / 60 > 38) { if (ratio > 1) { ratio = 1; size(); } else if (ratio > .7) { ratio = .7; size(); } } slow = count = 0; } }
+  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); arrows.visible = true; beacon.visible = !!route; drawArrows(t); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
+}
+load().then(async buf => {
+  build(buf); restore(); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
+  await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
+  window.nav = {me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
+}).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
+}
