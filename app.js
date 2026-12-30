@@ -55,7 +55,7 @@ function build(buf) {
     const m = new T.Mesh(geo, mats[t.t]); m.position.set(...t.o); m.scale.setScalar(t.s); m.castShadow = !t.t; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m);
   });
   const sh = new T.Shape([[-.55, -.45], [0, .15], [.55, -.45], [.55, 0], [0, .6], [-.55, 0]].map(p => new T.Vector2(...p))), ag = new T.ShapeGeometry(sh); ag.rotateX(-Math.PI / 2);
-  arrows = new T.InstancedMesh(ag, new T.MeshBasicMaterial({color: '#0b7fd0', side: T.DoubleSide, fog: false}), 60); arrows.frustumCulled = false; arrows.count = 0; scene.add(arrows);
+  arrows = new T.InstancedMesh(ag, new T.MeshBasicMaterial({color: '#0b7fd0', side: T.DoubleSide, fog: false}), 420); arrows.frustumCulled = false; arrows.count = 0; scene.add(arrows);
   beacon = new T.Mesh(new T.CylinderGeometry(.7, .7, 60, 16, 1, true), new T.MeshBasicMaterial({color: '#0b7fd0', transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false, fog: false})); beacon.visible = false; scene.add(beacon);
 }
 let shU = 1e9, shV = 1e9, shR = 0;
@@ -174,8 +174,8 @@ function guide() {                                                       // one 
 }
 const O = new T.Object3D();
 function drawArrows(t) {
-  if (!route) return; let n = 0; const z = 1 + Z.d / 45, gap = 2.5 * z, s0 = Math.ceil(route.pos / gap) * gap + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * gap); O.scale.setScalar(z); arrows.material.depthTest = Z.d < 32; arrows.renderOrder = 9; arrows.material.transparent = true;
-  for (let s = s0; s < Math.min(route.total, route.pos + 70 * z) && n < 60; s += gap) {
+  if (!route) return; let n = 0; const z = 1 + Z.d / 45, gap = Math.max(2.5 * z, route.total / 418), s0 = Math.ceil(route.pos / gap) * gap + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * gap); O.scale.setScalar(z * (1 + Math.min(1, Z.d / 60) * 1.2)); arrows.material.depthTest = Z.d < 32; arrows.renderOrder = 9; arrows.material.transparent = true;
+  for (let s = s0; s < route.total && n < 420; s += gap) {
     const a = at(route, s), b = at(route, s + .6), y = at(route, s - .6), c = cellOf(a[0], a[1]);
     O.position.set(a[0], floor[c] / 100 + .07, -a[1]); O.rotation.set(0, -Math.atan2(b[0] - y[0], b[1] - y[1]), 0); O.updateMatrix(); arrows.setMatrixAt(n++, O.matrix);
   }
