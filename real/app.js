@@ -153,6 +153,7 @@ const high = (u, v) => { const c = cellOf(u, v); return c >= 0 && cost[c] ? floo
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
+  Gates: 'M2 3h3v18H2zM19 3h3v18h-3zM7 8h2v11H7zM11 8h2v11h-2zM15 8h2v11h-2zM5 10h14v2H5zM5 15h14v2H5z',
   ATM: 'M11 17h2v-1h1c.55 0 1-.45 1-1v-3c0-.55-.45-1-1-1h-3v-1h4V8h-2V7h-2v1h-1c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1h3v1H9v2h2v1zm9-13H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4V6h16v12z',
   Coffee: 'M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.9 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z',
   Cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z',
@@ -177,7 +178,7 @@ const PATHS = {
   'Eat and shop': 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
   Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
   Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z'
-}, HUE = {ATM: '#2e6b3a', Mosque: '#1c7a5a', Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+}, HUE = {Gates: '#6d5f58', ATM: '#2e6b3a', Mosque: '#1c7a5a', Health: '#b3261e', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
 document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
 
@@ -236,7 +237,7 @@ const forms = y => [y, ...(y.length > 3 ? [y.endsWith('ies') && y.slice(0, -3) +
 const has = (f, y) => y.length < 3 && !/\d/.test(y) ? f.includes(' ' + y + ' ') : forms(y).some(z => f.includes(' ' + z));
 function search(q) {                                                     // whole words first, then the nearest
   const s = plain(q), w = s.split(' '), far = p => Math.hypot(p.u - me.u, p.v - me.v); if (!s) return D.places.map(p => [far(p), p]).sort((a, b) => a[0] - b[0]);
-  const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => has(p.find, x)) ? 1 : s.length > 2 && (w.every(x => p.own.includes(x)) || shut(p.own).includes(shut(s))) ? 2 : 3;
+  const rank = p => plain(p.n) === s ? -2 : plain(p.n).startsWith(s + ' ') || w.length > 1 && plain(p.n).endsWith(' ' + s) ? -1 : w.every(x => p.find.includes(' ' + x + ' ')) || p.find.includes(' ' + shut(s) + ' ') ? 0 : w.every(x => has(p.find, x)) ? 1 : s.length > 2 && (w.every(x => p.own.includes(x)) || shut(p.own).includes(shut(s))) ? 2 : 3;
   return [...D.places, ...D.more].map(p => [far(p), p, rank(p)]).filter(x => x[2] < 3).sort((a, b) => a[2] - b[2] || a[0] - b[0]);
 }
 const FILL = new Set('where what is are can could i we you the a an to do of in on at my me for near nearest closest find get need want have there please looking some go ou est sont je peux puis veux un une le la les des du de au pour trouver plus proche cherche besoin d l j aller place places somewhere around here now today tell show give looking using use how much many get got open who which it its there that this near by close from with or and any good best how go going take lost ya fin feen fine wach kayn kayna bghit bghina 3afak chi l li dyal ou se trouve trouvent ici cherche cherchons avoir besoin mon ma mes proches اين أين فين بغيت هل يوجد من في الى'.split(' ').map(plain));
@@ -284,8 +285,8 @@ $('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').queryS
 
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1000, innerHeight / 1380) * .95;
-function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 480), v: clamp(v, -850, 530), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1160, innerHeight / 1380) * .95;
+function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 640), v: clamp(v, -850, 530), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
 function animate(t) {
   if (fly) {
     const x = clamp((t - fly.t0) / fly.ms, 0, 1), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, {a, b} = fly, far = Math.hypot(b.u - a.u, b.v - a.v), dip = Math.min(.85, far * Math.min(a.k, b.k) / innerWidth * .35) * Math.sin(Math.PI * x);
@@ -329,13 +330,13 @@ function drawTop() {
   meDot(mc, ...mx(me.u, me.v), me.yaw, 1); if (dest) pin(mc, ...mx(...(route ? route.q[route.q.length - 1] : [dest.u, dest.v])));
 }
 let marks = [];
-function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 480); M.v = clamp(v + (y - h) / M.k, -850, 530); dirty = true; }
+function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 640); M.v = clamp(v + (y - h) / M.k, -850, 530); dirty = true; }
 $('zin').onclick = () => top3 ? flyTo(M.u, M.v, M.k * 1.8, 300) : zoom3(1 / 1.8); $('zout').onclick = () => top3 ? flyTo(M.u, M.v, M.k / 1.8, 300) : zoom3(1.8);
 const P = new Map(); let drag = 0, lastTap = 0;
 big.onpointerdown = e => { big.setPointerCapture(e.pointerId); if (!P.size) drag = 0; P.set(e.pointerId, [e.clientX, e.clientY]); };
 big.onpointermove = e => {
   const o = P.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY];
-  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 480); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 530); dirty = true; } }
+  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 640); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 530); dirty = true; } }
   else { drag = 99; const q = [...P.entries()].find(x => x[0] !== e.pointerId)[1], a = Math.hypot(o[0] - q[0], o[1] - q[1]), b = Math.hypot(n[0] - q[0], n[1] - q[1]); P.set(e.pointerId, n); if (a > 5) zoomAt(b / a, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); }
 };
 big.onpointercancel = e => P.delete(e.pointerId);
@@ -351,7 +352,7 @@ big.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.c
 const nc = $('mini').firstElementChild.getContext('2d');
 function drawMini() {
   const k = 1.4; nc.setTransform(1, 0, 0, 1, 0, 0); nc.fillStyle = '#f5ead9'; nc.fillRect(0, 0, 224, 224); nc.translate(112, 112); nc.rotate(-me.yaw); const X = (u, v) => [(u - me.u) * k, -(v - me.v) * k];
-  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1000 * k, 1380 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
+  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1160 * k, 1380 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
 }
 
 // ---------- names over the buildings in 3D ----------
