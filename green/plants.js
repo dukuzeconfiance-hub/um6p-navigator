@@ -1,61 +1,71 @@
-/* Green version of the realistic campus: a few very simple plants on top of the page in ../real/, which is loaded unchanged.
-   plants.json comes from SCRIPTS/vegetation/light_vegetation.py, leaves.webp from TEXTURES/VEGETATION (see green_page.py).
-   Every plant shape is stored once and drawn many times. Near trees have 34 to 38 triangles, far ones 18 to 24; bushes and grass only close to the visitor. */
+/* Green version of the realistic campus: the measured plants on top of the page in ../real/, which is loaded unchanged.
+   plants.json (shapes) and plants.bin (places) come from SCRIPTS/vegetation/plant_campus.py, leaves.webp from TEXTURES/VEGETATION (see green_page.py).
+   Every plant shape is stored once and drawn many times, in three levels: full detail close to the visitor, simple in the middle, very simple far away.
+   Between two levels both are drawn for a few metres, one dissolving into the other, so nothing jumps. */
 (async () => {
-const T = THREE, HERE = '../green/', NEAR = 55, SMALL = 75;
-const picture = async f => { const i = new Image(); i.src = HERE + f; await i.decode(); return i; };
-const [D, img] = await Promise.all([fetch(HERE + 'plants.json').then(r => r.json()), picture('leaves.webp')]);
+const T = THREE, HERE = '../green/', TREE = [30, 75, 420], SMALL = [13, 34, 80], BAND = 3, STEP = 4;
+const get = async f => { const r = await fetch(HERE + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; }, picture = async f => { const i = new Image(); i.src = HERE + f; await i.decode(); return i; };
+const [D, B, img] = await Promise.all([get('plants.json').then(r => r.json()), get('plants.bin').then(r => r.arrayBuffer()), picture('leaves.webp')]);
 while (!window.nav) await new Promise(r => setTimeout(r, 50));
-const nav = window.nav, own = nav.look3.own, tex = new T.Texture(img); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
-const mat = new T.ShaderMaterial({side: T.DoubleSide, uniforms: {tex: {value: tex}, expo: own.expo, curveA: own.curveA, curveB: own.curveB, sunD: own.sunD, sunE: own.sunE, openB: own.openB, sh: own.sh, topView: own.topView},
-vertexShader: `
-attribute float shade; attribute vec3 lit; uniform vec3 sunD, sunE, openB, sh[9]; uniform float topView; varying vec2 q; varying vec3 light; varying float hz, dist;
+const nav = window.nav, own = nav.look3.own, I = new Int16Array(B), N = I.length / 10, tex = new T.Texture(img); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+const eye = {value: new T.Vector2()}, reach = {value: 0};
+const vs = `
+attribute float shade; attribute vec3 lit; uniform vec3 sunD, sunE, openB, sh[9]; uniform float topView, band, reach; uniform vec2 eye, range; varying vec2 q; varying vec3 light; varying float hz, dist; varying vec2 mixing; varying vec3 ray;
 void main() {
-  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vec3 N = normalize(mat3(instanceMatrix) * normal);
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vec3 N = normalize(mat3(instanceMatrix) * normal); float d = distance(eye, instanceMatrix[3].xz);
+  mixing = vec2(range.x > 0. ? smoothstep(range.x - band, range.x + band, d) : 1., reach > .5 && range.y > 400. ? 0. : smoothstep(range.y - band, range.y + band, d));
   vec3 irr = sh[0] * .886227 + 1.023328 * (sh[1] * N.y + sh[2] * N.z + sh[3] * N.x) + .858086 * (sh[4] * N.x * N.y + sh[5] * N.y * N.z + sh[7] * N.x * N.z) + .247708 * sh[6] * (3. * N.z * N.z - 1.) + .429043 * sh[8] * (N.x * N.x - N.y * N.y);
   light = (max(irr, 0.) * mix(.25, .9, lit.y) + openB * .9 + sunE * lit.x * (max(dot(N, sunD), 0.) * .85 + .2)) * shade * lit.z / 3.14159265;   // a little sun always comes through the leaves
-  dist = length(cameraPosition - w.xyz); hz = topView > .5 ? 0. : clamp((dist - 250.) / 6250., 0., 1.) * .8; q = uv; gl_Position = projectionMatrix * viewMatrix * w;
-}`, fragmentShader: `
-uniform sampler2D tex; uniform vec3 curveA; uniform vec2 curveB; uniform float expo, topView; varying vec2 q; varying vec3 light; varying float hz, dist;
+  ray = w.xyz - cameraPosition; dist = length(ray); hz = topView > .5 ? 0. : clamp((dist - 250.) / 6250., 0., 1.) * .8; q = uv; gl_Position = projectionMatrix * viewMatrix * w;
+}`, fs = `
+uniform sampler2D tex; uniform vec3 curveA; uniform vec2 curveB; uniform float expo, topView; varying vec2 q; varying vec3 light; varying float hz, dist; varying vec2 mixing; varying vec3 ray;
 vec3 view(vec3 c) { vec3 t = clamp(c * expo / 1.5, 0., 1.); c = t * (curveA.x + t * (curveA.y + t * (curveA.z + t * (curveB.x + t * curveB.y)))); c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(max(c, vec3(.0031308)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 void main() {
-  vec2 px = q * 1024.; float lod = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))) + 1e-6)); vec4 c = texture2D(tex, q, -.5);
+  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); if (n >= mixing.x || n < mixing.y) discard;            // one level dissolves into the next
+  vec2 px = q * vec2(2048., 1024.); float lod = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))) + 1e-6)); vec4 c = texture2D(tex, q, -.5);
   if (c.a * (1. + lod * .22) < .45) discard;                                                                                                          // far leaves keep their size
-  if (topView < .5 && dist < 1.4 && fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) > (dist - .5) / .9) discard;                       // a leaf in front of the eyes fades
+  if (topView < .5 && dist < 1.6 && n > (dist - .6) / 1.) discard;                                                                                    // a leaf in front of the eyes fades
+  if (q.y > .5) { float edge = abs(dot(normalize(cross(dFdx(ray), dFdy(ray))), normalize(ray))); if (n > (edge - .1) / .22) discard; }                    // a leaf card seen from its side fades instead of making a streak
   gl_FragColor = vec4(view(mix(c.rgb * light, vec3(.29, .36, .47), hz)), 1.);
-}`});
+}`;
+const shared = {tex: {value: tex}, expo: own.expo, curveA: own.curveA, curveB: own.curveB, sunD: own.sunD, sunE: own.sunE, openB: own.openB, sh: own.sh, topView: own.topView, eye, reach};
+const mats = [TREE, SMALL].map(R => R.map((r, l) => new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vs, fragmentShader: fs, uniforms: {...shared, band: {value: BAND * (R === SMALL ? .7 : 1)}, range: {value: new T.Vector2(l ? R[l - 1] : 0, r)}}})));
 const depth = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map: tex, alphaTest: .4, side: T.DoubleSide});
-const rows = D.rows, group = new T.Group(), sets = new Map(), m = new T.Matrix4(), up = new T.Vector3(0, 1, 0), qt = new T.Quaternion(), ps = new T.Vector3(), sc = new T.Vector3(), lots = [];
-for (const r of rows) { const k = r[0] * 10 + r[1]; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(r); }
+const BRIGHT = {LEAFY: 1.02, PEPPER: 1.15, FAN: 1.12, DATE: 1.1, CYPRESS: 1.35, ROUND: 1.25, ORANGE: 1.2, SHRUB: 1.4, SILVER: 1, GRASS: 1.1, OLIVE: 1.15};
+const group = new T.Group(), m = new T.Matrix4(), up = new T.Vector3(0, 1, 0), qt = new T.Quaternion(), ps = new T.Vector3(), sc = new T.Vector3(), lots = [], sets = new Map();
+for (let i = 0; i < N; i++) { const k = I[i * 10] * 10 + I[i * 10 + 1]; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(i); }
 const turn = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 3) { o[i] = a[i]; o[i + 1] = a[i + 2]; o[i + 2] = -a[i + 1]; } return o; };      // Blender x, y, z becomes x, z, -y
 for (const [k, R] of sets) {
-  const kind = Math.floor(k / 10), small = kind > 2, mt = new Float32Array(R.length * 16), li = new Float32Array(R.length * 3);
-  R.forEach((r, i) => { m.compose(ps.set(r[2], r[4], -r[3]), qt.setFromAxisAngle(up, r[6]), sc.setScalar(r[5])).toArray(mt, i * 16); li.set([r[8], r[9], r[7] * (kind === 1 || kind === 3 ? 1.45 : 1.12)], i * 3); });
-  const mesh = D.shapes[kind][k % 10].map(s => {
-    const g = new T.BufferGeometry(), at = (n, a, w) => g.setAttribute(n, new T.BufferAttribute(a, w)); at('position', turn(s.p), 3); at('normal', turn(s.n), 3); at('uv', new Float32Array(s.t), 2); at('shade', new Float32Array(s.c), 1); g.setIndex(s.i);
-    const lit = new T.InstancedBufferAttribute(new Float32Array(R.length * 3), 3); lit.setUsage(T.DynamicDrawUsage); g.setAttribute('lit', lit);
-    const x = new T.InstancedMesh(g, mat, R.length); x.count = 0; x.frustumCulled = false; x.castShadow = !small; x.customDepthMaterial = depth; x.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(x); return x;
+  const kind = Math.floor(k / 10), small = D.small[kind], n = R.length, mt = new Float32Array(n * 16), li = new Float32Array(n * 3), at = new Float32Array(n * 2), br = BRIGHT[D.kinds[kind]] || 1;
+  R.forEach((i, j) => { const r = I.subarray(i * 10, i * 10 + 10), u = r[2] / 32, v = r[3] / 32; at[j * 2] = u; at[j * 2 + 1] = v; m.compose(ps.set(u, r[4] / 100, -v), qt.setFromAxisAngle(up, r[6] / 1000), sc.setScalar(r[5] / 1000)).toArray(mt, j * 16); li.set([r[8] / 100, r[9] / 100, r[7] / 100 * br], j * 3); });
+  const mesh = D.shapes[kind][k % 10].map((s, l) => {
+    const g = new T.BufferGeometry(), a = (nm, d, w) => g.setAttribute(nm, new T.BufferAttribute(d, w)); a('position', turn(s.p), 3); a('normal', turn(s.n), 3); a('uv', new Float32Array(s.t), 2); a('shade', new Float32Array(s.c), 1); g.setIndex(s.i);
+    const lit = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); lit.setUsage(T.DynamicDrawUsage); g.setAttribute('lit', lit);
+    const x = new T.InstancedMesh(g, mats[small ? 1 : 0][l], n); x.count = 0; x.frustumCulled = false; x.castShadow = !small; x.customDepthMaterial = depth; x.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(x); return x;
   });
-  lots.push({R, mt, li, small, mesh});
+  lots.push({n, mt, li, at, small, mesh, kind});
 }
-function sort(u, v, all) {                                                // which plants are near, far or not drawn
+function sort(u, v, all) {                                                // which plants are drawn in which level
   for (const L of lots) {
-    const n = [0, 0];
-    L.R.forEach((r, i) => {
-      const d = Math.hypot(r[2] - u, r[3] - v); if (L.small && !all && d > SMALL) return;
-      const f = d > (L.small ? 25 : NEAR) ? 1 : 0, x = L.mesh[f], k = n[f]++; x.instanceMatrix.array.set(L.mt.subarray(i * 16, i * 16 + 16), k * 16); x.geometry.attributes.lit.array.set(L.li.subarray(i * 3, i * 3 + 3), k * 3);
-    });
-    L.mesh.forEach((x, f) => { x.count = n[f]; x.instanceMatrix.needsUpdate = true; x.geometry.attributes.lit.needsUpdate = true; });
+    const R = L.small ? SMALL : TREE, c = [0, 0, 0], a = L.mesh.map(x => x.instanceMatrix.array), b = L.mesh.map(x => x.geometry.attributes.lit.array), pad = BAND + STEP + 1;
+    for (let i = 0; i < L.n; i++) {
+      const du = L.at[i * 2] - u, dv = L.at[i * 2 + 1] - v, d = Math.sqrt(du * du + dv * dv);
+      for (let l = 0; l < 3; l++) if (d > (l ? R[l - 1] - pad : -1) && (d < R[l] + pad || (l === 2 && all && !L.small))) { const k = c[l]++; for (let q = 0; q < 16; q++) a[l][k * 16 + q] = L.mt[i * 16 + q]; for (let q = 0; q < 3; q++) b[l][k * 3 + q] = L.li[i * 3 + q]; }
+    }
+    L.mesh.forEach((x, l) => { x.count = c[l]; if (!c[l]) return; for (const [q, w] of [[x.instanceMatrix, 16], [x.geometry.attributes.lit, 3]]) { q.clearUpdateRanges(); q.addUpdateRange(0, c[l] * w); q.needsUpdate = true; } });
   }
 }
-let blocked = 0;                                                          // nobody walks through a trunk; the trees stand on grass only, so no path is closed
-for (const r of rows) { if (r[0] > 2) continue; const c = nav.cellOf(r[2], r[3]); if (c >= 0 && nav.cost[c] >= 200 && c !== nav.cellOf(nav.me.u, nav.me.v)) { nav.cost[c] = 0; blocked++; } }
+let blocked = 0; const G = nav.D.grid, here = nav.cellOf(nav.me.u, nav.me.v);      // nobody walks through a trunk; ways keep a little away from trees on paving
+for (const L of lots) if (!L.small) for (let i = 0; i < L.n; i++) {
+  const c = nav.cellOf(L.at[i * 2], L.at[i * 2 + 1]); if (c < 0 || !nav.cost[c] || c === here) continue; nav.cost[c] = 0; blocked++;
+  for (const d of [1, -1, G.nx, -G.nx, G.nx + 1, G.nx - 1, 1 - G.nx, -1 - G.nx]) { const x = nav.cost[c + d]; if (x && x < 200) nav.cost[c + d] = Math.min(60, x + 20); }
+}
 let pu = 1e9, pv = 1e9, pt = null;
 function follow() {
-  const top = own.topView.value > .5;
-  if (top !== pt || Math.hypot(nav.me.u - pu, nav.me.v - pv) > 4) { pt = top; pu = nav.me.u; pv = nav.me.v; sort(pu, pv, top); }
+  const all = own.topView.value > .5 || nav.Z.d > 10; eye.value.set(nav.me.u, -nav.me.v); reach.value = all ? 1 : 0;
+  if (all !== pt || Math.hypot(nav.me.u - pu, nav.me.v - pv) > STEP) { pt = all; pu = nav.me.u; pv = nav.me.v; sort(pu, pv, all); }
   requestAnimationFrame(follow);
 }
 nav.scene.add(group); follow(); nav.look3.changed = true;
-nav.plants = {group, lots, rows, blocked, get triangles() { return lots.reduce((a, L) => a + L.mesh.reduce((b, x) => b + x.count * x.geometry.index.count / 3, 0), 0); }};
+nav.plants = {group, lots, rows: N, blocked, sort, get triangles() { return lots.reduce((a, L) => a + L.mesh.reduce((b, x) => b + x.count * x.geometry.index.count / 3, 0), 0); }};
 })().catch(e => console.error('plants', e));
