@@ -30,6 +30,9 @@ svg.i{width:24px;height:24px;fill:currentColor;display:block;flex:none}
 #side{position:fixed;right:12px;bottom:28px;display:grid;gap:14px;z-index:3;transition:bottom .25s}
 body.sheet #side{bottom:128px}
 #zoom{border-radius:25px;overflow:hidden;width:50px}#zoom button{width:50px;height:48px;display:grid;place-content:center}#zoom button+button{border-top:1px solid var(--line)}
+#here{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:#0b6fd0;border:3px solid #fff;box-shadow:0 1px 6px #0008}
+#here:before{content:"";position:absolute;left:1px;top:-16px;border:7px solid transparent;border-top:0;border-bottom:10px solid #0b6fd0;filter:drop-shadow(0 0 1px #fff)}
+@media(max-height:520px){body:not(.top) #zoom{display:none}}
 #run[aria-pressed=true]{background:var(--blue);color:#fff}
 #loc{color:var(--soft)}#loc.on{color:var(--blue)}
 #stick{position:fixed;left:26px;bottom:34px;width:118px;height:118px;border-radius:50%;background:#ffffff70;border:2px solid #ffffffd0;touch-action:none;display:none;z-index:2;transition:bottom .25s}
@@ -61,7 +64,7 @@ body.go #cInfo{font-size:19px;font-weight:700;color:var(--ink)}body.go #cName{fo
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="3D view of the campus"></canvas>
-<div id="labels" aria-hidden="true"></div>
+<div id="labels" aria-hidden="true"><i id="here" hidden></i></div>
 <canvas id="big" hidden aria-label="Campus from above"></canvas>
 
 <button id="open" class="up" data-i="search" aria-label="Search">Search</button>
@@ -71,7 +74,7 @@ body.go #cInfo{font-size:19px;font-weight:700;color:var(--ink)}body.go #cName{fo
 <div id="side">
   <button id="run" class="round up" data-i="run" aria-label="Run" title="Run" aria-pressed="false"></button>
   <button id="loc" class="round up" aria-label="My location" title="My location"></button>
-  <div id="zoom" class="up" hidden><button id="zin" data-i="plus" aria-label="Zoom in"></button><button id="zout" data-i="minus" aria-label="Zoom out"></button></div>
+  <div id="zoom" class="up"><button id="zin" data-i="plus" aria-label="Zoom in"></button><button id="zout" data-i="minus" aria-label="Zoom out"></button></div>
 </div>
 <div id="stick" aria-hidden="true"><i></i></div>
 
