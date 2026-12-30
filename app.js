@@ -184,6 +184,7 @@ function drawArrows(t) {
 
 // ---------- symbols (24 x 24, the usual map signs) ----------
 const PATHS = {
+  Gates: 'M2 3h3v18H2zM19 3h3v18h-3zM7 8h2v11H7zM11 8h2v11h-2zM15 8h2v11h-2zM5 10h14v2H5zM5 15h14v2H5z',
   search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
   directions: 'M21.71 11.29l-9-9a1 1 0 0 0-1.41 0l-9 9a1 1 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a1 1 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z',
   nav: 'M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z',
@@ -200,7 +201,7 @@ const PATHS = {
   Sport: 'M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z',
   Live: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z', Outdoors: 'M17 12h2L12 2 5.05 12H7l-3.9 6h6.92v4h3.95v-4H21z',
   Parking: 'M6 3h7a6 6 0 0 1 0 12h-3v6H6zM10 7v4h3a2 2 0 0 0 0-4z'
-}, HUE = {Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
+}, HUE = {Gates: '#6d5f58', Parking: '#1f5fbf', Study: '#5a4fa3', 'Eat and shop': '#c45a00', Sport: '#0a7d74', Live: '#a23a6b', Outdoors: '#3d7f2c'};
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`, setIcon = (id, n) => { if ($(id).dataset.now !== n) { $(id).dataset.now = n; $(id).innerHTML = icon(n); } };
 document.querySelectorAll('[data-i]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)));
 
@@ -250,8 +251,8 @@ $('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').queryS
 
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1000, innerHeight / 1180) * .95;
-function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 480), v: clamp(v, -850, 330), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1160, innerHeight / 1380) * .95;
+function flyTo(u, v, k, ms = 1100) { const t = {u: clamp(u, -520, 640), v: clamp(v, -850, 530), k: clamp(k, minK(), 30)}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k}, b: t, t0: performance.now(), ms}; dirty = true; }
 function animate(t) {
   if (fly) {
     const x = clamp((t - fly.t0) / fly.ms, 0, 1), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, {a, b} = fly, far = Math.hypot(b.u - a.u, b.v - a.v), dip = Math.min(.85, far * Math.min(a.k, b.k) / innerWidth * .35) * Math.sin(Math.PI * x);
@@ -290,13 +291,13 @@ function drawTop() {
   meDot(mc, ...mx(me.u, me.v), me.yaw, 1); if (dest) pin(mc, ...mx(...(route ? route.q[route.q.length - 1] : [dest.u, dest.v])));
 }
 let marks = [];
-function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 480); M.v = clamp(v + (y - h) / M.k, -850, 330); dirty = true; }
+function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 640); M.v = clamp(v + (y - h) / M.k, -850, 530); dirty = true; }
 $('zin').onclick = () => top3 ? flyTo(M.u, M.v, M.k * 1.8, 300) : zoom3(1 / 1.8); $('zout').onclick = () => top3 ? flyTo(M.u, M.v, M.k / 1.8, 300) : zoom3(1.8);
 const P = new Map(); let drag = 0, lastTap = 0;
 big.onpointerdown = e => { big.setPointerCapture(e.pointerId); if (!P.size) drag = 0; P.set(e.pointerId, [e.clientX, e.clientY]); };
 big.onpointermove = e => {
   const o = P.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY];
-  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 480); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 330); dirty = true; } }
+  if (P.size === 1) { drag += Math.hypot(n[0] - o[0], n[1] - o[1]); P.set(e.pointerId, n); if (drag > 6) { fly = null; if (route) route.show = 1; M.lock = false; M.u = clamp(M.u - (n[0] - o[0]) / M.k, -520, 640); M.v = clamp(M.v + (n[1] - o[1]) / M.k, -850, 530); dirty = true; } }
   else { drag = 99; const q = [...P.entries()].find(x => x[0] !== e.pointerId)[1], a = Math.hypot(o[0] - q[0], o[1] - q[1]), b = Math.hypot(n[0] - q[0], n[1] - q[1]); P.set(e.pointerId, n); if (a > 5) zoomAt(b / a, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); }
 };
 big.onpointercancel = e => P.delete(e.pointerId);
@@ -312,7 +313,7 @@ big.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.c
 const nc = $('mini').firstElementChild.getContext('2d');
 function drawMini() {
   const k = 1.4; nc.setTransform(1, 0, 0, 1, 0, 0); nc.fillStyle = '#f5ead9'; nc.fillRect(0, 0, 224, 224); nc.translate(112, 112); nc.rotate(-me.yaw); const X = (u, v) => [(u - me.u) * k, -(v - me.v) * k];
-  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 330), 1000 * k, 1180 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
+  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1160 * k, 1380 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
 }
 
 // ---------- names over the buildings in 3D ----------
