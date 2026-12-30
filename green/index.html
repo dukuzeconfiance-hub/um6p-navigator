@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Green version: the page in ../real/ with light plants. Everything except plants.js, plants.json and leaves.webp comes from ../real/ -->
+<base href="../real/">
+<title>UM6P campus navigator, green</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2a211d;--soft:#6d5f58;--line:#e6dcd5;--clay:#b5482a;--blue:#0b6fd0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#cfe3ee;color:var(--ink);font:16px/1.4 Archivo,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{border:0;background:#fff;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+svg.i{width:24px;height:24px;fill:currentColor;display:block;flex:none}
+.up{box-shadow:0 2px 12px #2a211d3d}
+.round{width:50px;height:50px;border-radius:50%;display:grid;place-content:center;flex:none}
+.round.blue{background:var(--blue);color:#fff}.round.big{width:58px;height:58px}.round.big svg{width:30px;height:30px}
+#view,#big{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;outline:0}
+#big{z-index:1;cursor:grab}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels span{position:absolute;left:0;top:0;color:#fff;opacity:.9;font-size:11px;font-weight:600;white-space:nowrap;text-shadow:0 0 2px #000c,0 0 4px #000a,0 1px 2px #000c;will-change:transform}
+#open{position:fixed;left:12px;top:12px;width:min(380px,calc(100% - 140px));height:50px;border-radius:25px;z-index:3;display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--soft)}
+#turn{position:fixed;left:12px;top:12px;height:74px;border-radius:18px;z-index:3;background:#2488ff;box-shadow:0 0 22px #2488ffa0;color:#fff;display:flex;align-items:center;gap:12px;padding:0 18px 0 14px;font-size:28px;font-weight:700}
+#turn svg{width:46px;height:46px;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:butt;stroke-linejoin:miter}
+#mini{position:fixed;right:12px;top:12px;width:112px;height:112px;border-radius:50%;border:3px solid #fff;z-index:3;overflow:hidden;background:#f0e6d8}
+#mini canvas{width:100%;height:100%;display:block}
+#walk{position:fixed;right:12px;top:12px;z-index:3;color:#c77700}
+#side{position:fixed;right:12px;bottom:28px;display:grid;gap:14px;z-index:3;transition:bottom .25s}
+body.sheet #side{bottom:128px}
+#zoom{border-radius:25px;overflow:hidden;width:50px}#zoom button{width:50px;height:48px;display:grid;place-content:center}#zoom button+button{border-top:1px solid var(--line)}
+#here{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:#0b6fd0;border:3px solid #fff;box-shadow:0 1px 6px #0008}
+#here:before{content:"";position:absolute;left:1px;top:-16px;border:7px solid transparent;border-top:0;border-bottom:10px solid #0b6fd0;filter:drop-shadow(0 0 1px #fff)}
+@media(max-height:520px){body:not(.top) #zoom{display:none}}
+#run[aria-pressed=true]{background:var(--blue);color:#fff}
+#loc{color:var(--soft)}#loc.on{color:var(--blue)}
+#stick{position:fixed;left:26px;bottom:34px;width:118px;height:118px;border-radius:50%;background:#ffffff70;border:2px solid #ffffffd0;touch-action:none;display:none;z-index:2;transition:bottom .25s}
+#stick i{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #2a211d44}
+@media(any-pointer:coarse){body:not(.top) #stick{display:block}}
+body.sheet #stick{bottom:128px}
+#card{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(460px,calc(100% - 24px));min-height:96px;border-radius:22px;background:#fff;padding:14px 14px 14px 20px;z-index:4;display:flex;align-items:center;gap:10px}
+#cText{flex:1}#cName{font-size:19px;font-weight:700;line-height:1.2;margin:0}
+#cInfo{display:flex;align-items:center;gap:6px;color:var(--soft);font-weight:500;margin-top:3px}#cInfo svg{width:20px;height:20px}
+body.go #cInfo{font-size:19px;font-weight:700;color:var(--ink)}body.go #cName{font-size:15px;font-weight:500;color:var(--soft)}
+#card .round:not(.blue){background:#f1ebe6}
+#places{position:fixed;inset:0;z-index:6;background:#fff;display:flex;flex-direction:column}
+#places header{display:flex;gap:6px;padding:10px;align-items:center;border-bottom:1px solid var(--line)}
+#find{flex:1;height:48px;border:0;background:#f4eeea;border-radius:24px;padding:0 18px;font-size:17px;-webkit-user-select:text;user-select:text}
+#list{overflow-y:auto;padding:4px 0 24px;flex:1}
+#list button{display:flex;width:100%;align-items:center;gap:14px;text-align:left;padding:9px 16px;min-height:56px}
+#list button:hover{background:#faf4ef}#list b{flex:1;font-weight:500}#list small{color:var(--soft);font-size:14px;white-space:nowrap}
+#list .chips{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 10px;scrollbar-width:none}#list .chips button{width:auto;flex:none;min-height:44px;gap:7px;padding:0 15px 0 12px;border:1px solid var(--line);border-radius:22px}#list .chips span{color:var(--ink);font-weight:500}#list .chips svg{width:20px;height:20px}
+#list .offer b{font-weight:700}#list .offer small{display:flex;align-items:center;gap:2px}#list .offer small svg{width:20px;height:20px;color:#d93025}
+.tag{width:36px;height:36px;border-radius:50%;display:grid;place-content:center;color:#fff;flex:none}.tag svg{width:20px;height:20px}
+@media(min-width:700px){#places{inset:12px auto 12px 12px;width:380px;border-radius:22px;box-shadow:0 2px 18px #2a211d44;overflow:hidden}}
+#note{position:fixed;left:50%;top:140px;transform:translateX(-50%);border-radius:22px;padding:10px 18px;font-weight:600;z-index:9;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:#fff}
+#fps{position:fixed;right:12px;top:132px;width:112px;text-align:center;font-weight:700;color:#fff;text-shadow:0 1px 3px #000a;z-index:3;pointer-events:none}body.top #fps{display:none}
+#load{position:fixed;inset:0;z-index:10;background:var(--clay);color:#fff;display:grid;place-content:center;justify-items:start;padding:24px;gap:16px}
+#load h1{font-size:clamp(32px,7vw,52px);line-height:1.05;margin:0;max-width:11em;font-weight:700}#load p{margin:0}
+#bar{width:min(420px,80vw);height:8px;background:#ffffff40;border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of the campus"></canvas>
+<div id="labels" aria-hidden="true"><i id="here" hidden></i></div>
+<canvas id="big" hidden aria-label="Campus from above"></canvas>
+
+<button id="open" class="up" data-i="search" aria-label="Search">Search</button>
+<div id="turn" class="up" role="status" hidden></div>
+<button id="mini" class="up" aria-label="Full screen map" title="Full screen map"><canvas width="224" height="224"></canvas></button>
+<button id="walk" class="round big up" data-i="person" aria-label="3D view" title="3D view" hidden></button>
+<div id="side">
+  <button id="run" class="round up" data-i="run" aria-label="Run" title="Run" aria-pressed="false"></button>
+  <button id="loc" class="round up" aria-label="My location" title="My location"></button>
+  <div id="zoom" class="up"><button id="zin" data-i="plus" aria-label="Zoom in"></button><button id="zout" data-i="minus" aria-label="Zoom out"></button></div>
+</div>
+<div id="stick" aria-hidden="true"><i></i></div>
+
+<section id="places" hidden aria-label="Search">
+  <header><button id="closeList" class="round" data-i="back" aria-label="Back"></button><input id="find" type="search" placeholder="Search" aria-label="Search a place" autocomplete="off"></header>
+  <div id="list"></div>
+</section>
+<section id="card" class="up" hidden aria-label="Chosen place">
+  <div id="cText"><h2 id="cName"></h2><div id="cInfo"></div></div>
+  <button id="cSee" class="round" data-i="person" aria-label="See it in 3D" title="See it in 3D"></button>
+  <button id="cDir" class="round blue" data-i="directions" aria-label="Directions" title="Directions"></button>
+  <button id="cStart" class="round blue" data-i="nav" aria-label="Start" title="Start"></button>
+  <button id="cAuto" class="round" aria-label="Walk the route for me" title="Walk the route for me"></button>
+  <button id="cX" class="round" data-i="close" aria-label="Close" title="Close"></button>
+</section>
+<div id="fps" aria-label="Pictures per second"></div>
+<div id="note" role="status" hidden></div>
+<div id="load"><h1>UM6P campus navigator</h1><p id="status">0%</p><div id="bar"><i></i></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="look.js"></script>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+<script src="../green/plants.js"></script>
+</body>
+</html>
