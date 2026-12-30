@@ -18,7 +18,7 @@ void main() {
   light = (max(irr, 0.) * mix(.25, .9, lit.y) + openB * .9 + sunE * lit.x * (max(dot(N, sunD), 0.) * .85 + .2)) * shade * lit.z / 3.14159265;   // a little sun always comes through the leaves
   ray = w.xyz - cameraPosition; dist = length(ray); hz = topView > .5 ? 0. : clamp((dist - 250.) / 6250., 0., 1.) * .8; q = uv; gl_Position = projectionMatrix * viewMatrix * w;
 }`, fs = `
-uniform sampler2D tex; uniform vec3 curveA; uniform vec2 curveB; uniform float expo, topView; varying vec2 q; varying vec3 light; varying float hz, dist; varying vec2 mixing; varying vec3 ray;
+uniform sampler2D tex; uniform vec3 curveA; uniform vec2 curveB; uniform float expo, topView; uniform vec3 tint; varying vec2 q; varying vec3 light; varying float hz, dist; varying vec2 mixing; varying vec3 ray;
 vec3 view(vec3 c) { vec3 t = clamp(c * expo / 1.5, 0., 1.); c = t * (curveA.x + t * (curveA.y + t * (curveA.z + t * (curveB.x + t * curveB.y)))); c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(max(c, vec3(.0031308)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); if (n >= mixing.x || n < mixing.y) discard;            // one level dissolves into the next
@@ -26,12 +26,12 @@ void main() {
   if (c.a * (1. + lod * .22) < .45) discard;                                                                                                          // far leaves keep their size
   if (topView < .5 && dist < 1.6 && n > (dist - .6) / 1.) discard;                                                                                    // a leaf in front of the eyes fades
   if (q.y > .5) { float edge = abs(dot(normalize(cross(dFdx(ray), dFdy(ray))), normalize(ray))); if (n > (edge - .1) / .22) discard; }                    // a leaf card seen from its side fades instead of making a streak
-  gl_FragColor = vec4(view(mix(c.rgb * light, vec3(.29, .36, .47), hz)), 1.);
+  gl_FragColor = vec4(view(mix(c.rgb * tint * light, vec3(.29, .36, .47), hz)), 1.);
 }`;
 const shared = {tex: {value: tex}, expo: own.expo, curveA: own.curveA, curveB: own.curveB, sunD: own.sunD, sunE: own.sunE, openB: own.openB, sh: own.sh, topView: own.topView, eye, reach};
-const mats = [TREE, SMALL].map(R => R.map((r, l) => new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vs, fragmentShader: fs, uniforms: {...shared, band: {value: BAND * (R === SMALL ? .7 : 1)}, range: {value: new T.Vector2(l ? R[l - 1] : 0, r)}}})));
+const matOf = {}, mats = (small, tint) => matOf[small + ':' + tint] ||= [small ? SMALL : TREE].flatMap(R => R.map((r, l) => new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vs, fragmentShader: fs, uniforms: {...shared, band: {value: BAND * (R === SMALL ? .7 : 1)}, range: {value: new T.Vector2(l ? R[l - 1] : 0, r)}, tint: {value: new T.Vector3(...tint)}}})));
 const depth = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking, map: tex, alphaTest: .4, side: T.DoubleSide});
-const BRIGHT = {LEAFY: 1.02, PEPPER: 1.15, FAN: 1.12, DATE: 1.1, CYPRESS: 1.35, ROUND: 1.25, ORANGE: 1.2, SHRUB: 1.4, SILVER: 1, GRASS: 1.1, OLIVE: 1.15};
+const BRIGHT = {LEAFY: 1.02, PEPPER: 1.15, FAN: 1.12, DATE: 1.1, CYPRESS: 1.35, ROUND: 1.25, ORANGE: 1.2, SHRUB: 1.4, SILVER: 1, GRASS: 1.1, OLIVE: 1.15, VINE: 1.25, BLUE: 1.1};
 const group = new T.Group(), m = new T.Matrix4(), up = new T.Vector3(0, 1, 0), qt = new T.Quaternion(), ps = new T.Vector3(), sc = new T.Vector3(), lots = [], sets = new Map();
 for (let i = 0; i < N; i++) { const k = I[i * 10] * 10 + I[i * 10 + 1]; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(i); }
 const turn = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 3) { o[i] = a[i]; o[i + 1] = a[i + 2]; o[i + 2] = -a[i + 1]; } return o; };      // Blender x, y, z becomes x, z, -y
@@ -41,7 +41,7 @@ for (const [k, R] of sets) {
   const mesh = D.shapes[kind][k % 10].map((s, l) => {
     const g = new T.BufferGeometry(), a = (nm, d, w) => g.setAttribute(nm, new T.BufferAttribute(d, w)); a('position', turn(s.p), 3); a('normal', turn(s.n), 3); a('uv', new Float32Array(s.t), 2); a('shade', new Float32Array(s.c), 1); g.setIndex(s.i);
     const lit = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); lit.setUsage(T.DynamicDrawUsage); g.setAttribute('lit', lit);
-    const x = new T.InstancedMesh(g, mats[small ? 1 : 0][l], n); x.count = 0; x.frustumCulled = false; x.castShadow = !small; x.customDepthMaterial = depth; x.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(x); return x;
+    const x = new T.InstancedMesh(g, mats(small, D.tint[kind])[l], n); x.count = 0; x.frustumCulled = false; x.castShadow = !small; x.customDepthMaterial = depth; x.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(x); return x;
   });
   lots.push({n, mt, li, at, small, mesh, kind});
 }
@@ -56,15 +56,25 @@ function sort(u, v, all) {                                                // whi
   }
 }
 let blocked = 0; const G = nav.D.grid, here = nav.cellOf(nav.me.u, nav.me.v);      // nobody walks through a trunk; ways keep a little away from trees on paving
-for (const L of lots) if (!L.small) for (let i = 0; i < L.n; i++) {
+for (const L of lots) if (D.solid[L.kind]) for (let i = 0; i < L.n; i++) {
   const c = nav.cellOf(L.at[i * 2], L.at[i * 2 + 1]); if (c < 0 || !nav.cost[c] || c === here) continue; nav.cost[c] = 0; blocked++;
   for (const d of [1, -1, G.nx, -G.nx, G.nx + 1, G.nx - 1, 1 - G.nx, -1 - G.nx]) { const x = nav.cost[c + d]; if (x && x < 200) nav.cost[c + d] = Math.min(60, x + 20); }
 }
+// The campus shapes come from the realistic page and hold the simple plants of the western garden: leave these surfaces out here (materials found by their colours, see WGAR_ in build_outdoor_blocks.py)
+const X = nav.D.mats, is = (i, c) => X[i] && c.every((q, k) => Math.abs(X[i][k] - q) < .002), leaf = X.findIndex((_, i) => is(i, [.15487, .33186, .06637]) && is(i + 1, [.35398, .5531, .13274]) && is(i + 2, [.9292, .04425, .15487]) && is(i + 5, [.42722, .30063, .18987]) && is(i + 14, [1, .81858, .35398]) && is(i + 15, [.53097, .73009, .64159]));
+let bare = null;
+if (leaf < 0) console.warn('plants: garden materials not found, its simple plants stay');
+else {
+  const gone = `if (${[0, 1, 2, 5, 13, 14, 15].map(k => `abs(mid - ${leaf + k}.) < .5`).join(' || ')}) gl_Position = vec4(0., 0., -2., 1.);`;
+  bare = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}); bare.onBeforeCompile = s => { s.vertexShader = 'attribute float mid;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + gone); };
+  for (const x of new Set(nav.look3.group.children.map(c => c.material))) if (x.vertexShader.includes('attribute float mid;')) { x.vertexShader = x.vertexShader.replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n' + gone); x.needsUpdate = true; }
+}
+const strip = () => { if (bare) for (const c of nav.look3.group.children) if (c.castShadow && c.customDepthMaterial !== bare) c.customDepthMaterial = bare; };      // the same for their shadows, also in squares that arrive later
 let pu = 1e9, pv = 1e9, pt = null;
 function follow() {
   const all = own.topView.value > .5 || nav.Z.d > 10; eye.value.set(nav.me.u, -nav.me.v); reach.value = all ? 1 : 0;
   if (all !== pt || Math.hypot(nav.me.u - pu, nav.me.v - pv) > STEP) { pt = all; pu = nav.me.u; pv = nav.me.v; sort(pu, pv, all); }
-  requestAnimationFrame(follow);
+  strip(); requestAnimationFrame(follow);
 }
 nav.scene.add(group); follow(); nav.look3.changed = true;
 nav.plants = {group, lots, rows: N, blocked, sort, get triangles() { return lots.reduce((a, L) => a + L.mesh.reduce((b, x) => b + x.count * x.geometry.index.count / 3, 0), 0); }};
