@@ -174,10 +174,10 @@ function guide() {                                                       // one 
 }
 const O = new T.Object3D();
 function drawArrows(t) {
-  if (!route) return; let n = 0; const s0 = Math.ceil(route.pos / 2.5) * 2.5 + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * 2.5);
-  for (let s = s0; s < Math.min(route.total, route.pos + 70) && n < 60; s += 2.5) {
-    const a = at(route, s), b = at(route, s + .6), z = at(route, s - .6), c = cellOf(a[0], a[1]);
-    O.position.set(a[0], floor[c] / 100 + .07, -a[1]); O.rotation.set(0, -Math.atan2(b[0] - z[0], b[1] - z[1]), 0); O.updateMatrix(); arrows.setMatrixAt(n++, O.matrix);
+  if (!route) return; let n = 0; const z = 1 + Z.d / 45, gap = 2.5 * z, s0 = Math.ceil(route.pos / gap) * gap + (matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : t / 900 % 1 * gap); O.scale.setScalar(z); arrows.material.depthTest = Z.d < 32; arrows.renderOrder = 9; arrows.material.transparent = true;
+  for (let s = s0; s < Math.min(route.total, route.pos + 70 * z) && n < 60; s += gap) {
+    const a = at(route, s), b = at(route, s + .6), y = at(route, s - .6), c = cellOf(a[0], a[1]);
+    O.position.set(a[0], floor[c] / 100 + .07, -a[1]); O.rotation.set(0, -Math.atan2(b[0] - y[0], b[1] - y[1]), 0); O.updateMatrix(); arrows.setMatrixAt(n++, O.matrix);
   }
   arrows.count = n; arrows.instanceMatrix.needsUpdate = true;
 }
@@ -213,7 +213,7 @@ const info = (box, r) => { box.innerHTML = icon('walk'); box.append(r ? `${mins(
 // ---------- what is on the screen: 3D or top view; place, route or guidance ----------
 function ui() {
   const c = document.body.classList; c.toggle('top', top3); c.toggle('sheet', !!(pick || route)); c.toggle('go', !!route);
-  $('big').hidden = $('zoom').hidden = $('walk').hidden = !top3; $('mini').hidden = $('labels').hidden = $('run').hidden = top3; $('open').hidden = going; $('turn').hidden = !going; $('card').hidden = !pick && !route;
+  $('big').hidden = $('walk').hidden = !top3; $('mini').hidden = $('labels').hidden = $('run').hidden = top3; $('open').hidden = going; $('turn').hidden = !going; $('card').hidden = !pick && !route;
   $('cDir').hidden = !pick; $('cSee').hidden = !pick; $('cStart').hidden = !route || going; $('cAuto').hidden = !going || (real.follow && real.fix && !real.out); setIcon('cAuto', auto ? 'pause' : 'play');
   if (pick) { $('cName').textContent = pick.n; info($('cInfo'), pick.way); } else if (route) { $('cName').textContent = route.p.n; info($('cInfo'), route); }
   dirty = true;
@@ -231,10 +231,10 @@ function fitRoute() {
   const us = route.q.map(q => q[0]).concat(me.u), vs = route.q.map(q => q[1]).concat(me.v), a = Math.min(...us), b = Math.max(...us), c = Math.min(...vs), d = Math.max(...vs), T0 = 100, B0 = 150, S0 = 66;
   const k = clamp(Math.min((innerWidth - 2 * S0) / (b - a + 1), (innerHeight - T0 - B0) / (d - c + 1)), minK(), 9); flyTo((a + b) / 2, (c + d) / 2 + (T0 - B0) / 2 / k, k, 1500);
 }
-function start() { going = true; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
+function start() { going = true; Z.want = 0; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
 $('cDir').onclick = () => directions(pick); $('cStart').onclick = start; $('cAuto').onclick = () => { auto = !auto; if (top3) M.lock = auto; ui(); };
 $('cX').onclick = () => { if (route) endRoute(); pick = null; ui(); };
-$('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; place(c, p.spot ? me.yaw : y); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
+$('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; Z.want = 0; place(c, p.spot ? me.yaw : y); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
 $('mini').onclick = () => { showTop(); if (going) { M.lock = false; fitRoute(); } }; $('walk').onclick = show3D; $('run').onclick = () => { run = !run; $('run').setAttribute('aria-pressed', run); };
 
 // ---------- search ----------
@@ -291,7 +291,7 @@ function drawTop() {
 }
 let marks = [];
 function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2) { fly = null; if (route) route.show = 1; const w = innerWidth / 2, h = innerHeight / 2, u = M.u + (x - w) / M.k, v = M.v - (y - h) / M.k; M.k = clamp(M.k * f, minK(), 30); M.u = clamp(u - (x - w) / M.k, -520, 480); M.v = clamp(v + (y - h) / M.k, -850, 330); dirty = true; }
-$('zin').onclick = () => flyTo(M.u, M.v, M.k * 1.8, 300); $('zout').onclick = () => flyTo(M.u, M.v, M.k / 1.8, 300);
+$('zin').onclick = () => top3 ? flyTo(M.u, M.v, M.k * 1.8, 300) : zoom3(1 / 1.8); $('zout').onclick = () => top3 ? flyTo(M.u, M.v, M.k / 1.8, 300) : zoom3(1.8);
 const P = new Map(); let drag = 0, lastTap = 0;
 big.onpointerdown = e => { big.setPointerCapture(e.pointerId); if (!P.size) drag = 0; P.set(e.pointerId, [e.clientX, e.clientY]); };
 big.onpointermove = e => {
@@ -320,24 +320,46 @@ const tags = [], V = new T.Vector3();
 function names() {
   const w = innerWidth, h = innerHeight; let i = 0; const used = [];
   for (const [d, p] of D.places.map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0])) {
-    if (d > 100 || i > 2) break; V.set(p.u, clamp(p.h * .55, 2.4, 6), -p.v).project(cam); if (V.z > 1 || Math.abs(V.x) > .9 || Math.abs(V.y) > .7) continue;
+    if (d > 100 + Z.d * 1.6 || i > 2 + Z.d / 25) break; V.set(p.u, Z.d > 20 ? p.h + 1 : clamp(p.h * .55, 2.4, 6), -p.v).project(cam); if (V.z > 1 || Math.abs(V.x) > .9 || Math.abs(V.y) > .7) continue;
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h; if (used.some(q => Math.abs(q[0] - x) < 190 && Math.abs(q[1] - y) < 30)) continue; used.push([x, y]);
     let s = tags[i]; if (!s) { s = tags[i] = document.createElement('span'); $('labels').append(s); } i++; const t = p.n.split(',')[0]; if (s.textContent !== t) s.textContent = t; s.hidden = false; s.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
   }
   for (; i < tags.length; i++) tags[i].hidden = true;
 }
 
+// ---------- zooming out in 3D: the camera goes back and up behind the person ----------
+const Z = {want: 0, d: 0, b: 0, max: 420};
+function zoom3(f) { Z.want = clamp((Z.want + 8) * f - 8, 0, Z.max); if (f < 1 && Z.want < 1.5) Z.want = 0; }
+function openBehind(L) {                                                 // metres free behind the person before a building starts
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw); for (let q = .5; q <= L; q += .5) { const k = cellOf(me.u - s * q, me.v - c * q); if (k >= 0 && !cost[k]) return Math.max(0, q - 1); } return L;
+}
+function placeCam(dt) {
+  const k = 1 - Math.exp(-dt * 8); Z.d += (Z.want - Z.d) * k; if (!Z.want && Z.d < .05) Z.d = Z.b = 0;
+  const e = .62 + .2 * Math.min(1, Z.d / 200), up = Z.d * Math.sin(e), L = Z.d * Math.cos(e), over = clamp((up - 16) / 8, 0, 1), room = over < 1 && L > .5 ? Math.min(L, openBehind(L)) : L;
+  Z.b += (room + (L - room) * over - Z.b) * (Z.d ? k : 1);
+  const aim = Z.d ? Math.atan2(up, Math.max(Z.b, up * .55)) * Math.min(1, Z.d / 6) : 0, nr = Math.max(.2, (up - 26) * .5);
+  if (Math.abs(cam.near - nr) > nr * .1) { cam.near = nr; cam.updateProjectionMatrix(); }      // far away: finer depth, so that surfaces do not flicker
+  cam.position.set(me.u - Math.sin(me.yaw) * Z.b, me.y + EYE + up, -(me.v - Math.cos(me.yaw) * Z.b)); cam.rotation.set(clamp(me.pitch - aim, -1.55, 1.1), -me.yaw, 0); cam.updateMatrixWorld();
+  const h = $('here'); h.hidden = Z.d < 4; if (!h.hidden) { V.set(me.u, me.y + 1, -me.v).project(cam); h.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px)`; }
+  return Z.d < 60 ? 95 : Z.d < 160 ? 190 : 380;                           // how far the shadows reach
+}
+
 // ---------- controls ----------
-const cv = $('view'), stick = {x: 0, y: 0, id: null}; let look = null;
-cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); if (!look) look = {id: e.pointerId, x: e.clientX, y: e.clientY}; cv.focus({preventScroll: true}); };
-cv.onpointermove = e => { if (!look || look.id !== e.pointerId) return; const k = e.pointerType === 'touch' ? .0052 : .0035, dx = (e.clientX - look.x) * k, dy = (e.clientY - look.y) * k * .8; if (phone.live) { phone.trim = wrap(phone.trim - dx); phone.level -= dy; } else { me.yaw = wrap(me.yaw - dx); me.pitch = clamp(me.pitch + dy, -1.1, 1.1); } look.x = e.clientX; look.y = e.clientY; };
-cv.onpointerup = cv.onpointercancel = e => { if (look && look.id === e.pointerId) { look = null; save(); } };
+const cv = $('view'), stick = {x: 0, y: 0, id: null}; cp = new Map(); let look = null;
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); cp.set(e.pointerId, [e.clientX, e.clientY]); look = cp.size === 1 ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null; cv.focus({preventScroll: true}); };
+cv.onpointermove = e => {
+  const o = cp.get(e.pointerId), n = [e.clientX, e.clientY]; if (!o) return; cp.set(e.pointerId, n);
+  if (cp.size > 1) { const q = [...cp.entries()].find(x => x[0] !== e.pointerId)[1], a = Math.hypot(o[0] - q[0], o[1] - q[1]), b = Math.hypot(n[0] - q[0], n[1] - q[1]); if (a > 5 && b > 5) zoom3(a / b); return; }      // two fingers: zoom
+  if (!look || look.id !== e.pointerId) return; const k = e.pointerType === 'touch' ? .0052 : .0035, dx = (e.clientX - look.x) * k, dy = (e.clientY - look.y) * k * .8; if (phone.live) { phone.trim = wrap(phone.trim - dx); phone.level -= dy; } else { me.yaw = wrap(me.yaw - dx); me.pitch = clamp(me.pitch + dy, -1.1, 1.1); } look.x = e.clientX; look.y = e.clientY;
+};
+cv.onwheel = e => { e.preventDefault(); zoom3(Math.exp(clamp(e.deltaY, -240, 240) * .0015)); };
+cv.onpointerup = cv.onpointercancel = e => { cp.delete(e.pointerId); if (look && look.id === e.pointerId) { look = null; save(); } if (cp.size === 1) { const [id, [x, y]] = [...cp][0]; look = {id, x, y}; } };
 const sk = $('stick'), knob = sk.firstElementChild, setStick = e => { const r = sk.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 42, y = (e.clientY - r.top - r.height / 2) / 42; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
 sk.onpointerdown = e => { sk.setPointerCapture(e.pointerId); stick.id = e.pointerId; setStick(e); }; sk.onpointermove = e => { if (stick.id === e.pointerId) setStick(e); };
 sk.onpointerup = sk.onpointercancel = () => { stick.x = stick.y = 0; stick.id = null; knob.style.transform = ''; save(); };
 addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (!$('places').hidden) $('places').hidden = true; else if (pick) $('cX').click(); else if (top3) show3D(); return; } if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; keys[e.code] = true; if (/^Arrow/.test(e.code)) e.preventDefault();
-  if (top3 && (e.key === '+' || e.key === '=')) $('zin').click(); if (top3 && e.key === '-') $('zout').click(); if (!e.repeat && (e.key === 'm' || e.key === 'M')) top3 ? show3D() : $('mini').click();
+  if (e.key === '+' || e.key === '=') $('zin').click(); if (e.key === '-') $('zout').click(); if (!e.repeat && (e.key === 'm' || e.key === 'M')) top3 ? show3D() : $('mini').click();
 });
 addEventListener('keyup', e => { keys[e.code] = false; save(); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 function size() { const w = innerWidth, h = innerHeight; ren.setPixelRatio(ratio); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; }
@@ -410,11 +432,11 @@ function frame(t) {
   requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide();
   if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
   if (!document.hidden && raw < 200) { slow += raw; if (++count === 60) { if (slow / 60 > 38) { if (ratio > 1) { ratio = 1; size(); } else if (ratio > .7) { ratio = .7; size(); } } slow = count = 0; } }
-  cam.position.set(me.u, me.y + EYE, -me.v); cam.rotation.set(me.pitch, -me.yaw, 0); cam.updateMatrixWorld(); shade(me.u, me.v, 95); arrows.visible = true; beacon.visible = !!route; drawArrows(t); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
+  shade(me.u, me.v, placeCam(dt)); arrows.visible = true; beacon.visible = !!route; drawArrows(t); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
 }
 load().then(async buf => {
   build(buf); restore(); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
-  window.nav = {me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
+  window.nav = {Z, zoom3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
 }).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
 }
