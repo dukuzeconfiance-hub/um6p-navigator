@@ -72,8 +72,8 @@ else {
 const strip = () => { if (bare) for (const c of nav.look3.group.children) if (c.castShadow && c.customDepthMaterial !== bare) c.customDepthMaterial = bare; };      // the same for their shadows, also in squares that arrive later
 let pu = 1e9, pv = 1e9, pt = null;
 function follow() {
-  const all = own.topView.value > .5 || nav.Z.d > 10; eye.value.set(nav.me.u, -nav.me.v); reach.value = all ? 1 : 0;
-  if (all !== pt || Math.hypot(nav.me.u - pu, nav.me.v - pv) > STEP) { pt = all; pu = nav.me.u; pv = nav.me.v; sort(pu, pv, all); }
+  const e = own.topView.value > .5 ? {u: nav.me.u, v: nav.me.v, z: 99} : nav.view(), all = e.z > 10; eye.value.set(e.u, -e.v); reach.value = all ? 1 : 0;
+  if (all !== pt || Math.hypot(e.u - pu, e.v - pv) > STEP) { pt = all; pu = e.u; pv = e.v; sort(pu, pv, all); }
   strip(); requestAnimationFrame(follow);
 }
 nav.scene.add(group); follow(); nav.look3.changed = true;
