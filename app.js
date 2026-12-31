@@ -54,6 +54,10 @@ function build(buf) {
     geo.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(nr, 4), 3, 0, true)); geo.setIndex(new T.BufferAttribute(new (t.big ? Uint32Array : Uint16Array)(buf, t.i, t.k), 1));
     const m = new T.Mesh(geo, mats[t.t]); m.position.set(...t.o); m.scale.setScalar(t.s); m.castShadow = !t.t; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m);
   });
+  (D.pics || []).forEach(q => {                                             // drawn panel openings and fence bars of Campus 2
+    const geo = new T.BufferGeometry(), mt = mk(false); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, q.p, q.n * 3), 3)); geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, q.x, q.n * 2), 2)); geo.setAttribute('color', new T.BufferAttribute(new Uint8Array(buf, q.c, q.n * 4), 4, true)); geo.computeVertexNormals();
+    mt.map = TL.load('textures/' + q.f); mt.map.wrapS = mt.map.wrapT = T.RepeatWrapping; mt.map.colorSpace = T.SRGBColorSpace; mt.map.anisotropy = 8; mt.alphaTest = .3; const m = new T.Mesh(geo, mt); m.receiveShadow = true; scene.add(m);
+  });
   const sh = new T.Shape([[-.55, -.45], [0, .15], [.55, -.45], [.55, 0], [0, .6], [-.55, 0]].map(p => new T.Vector2(...p))), ag = new T.ShapeGeometry(sh); ag.rotateX(-Math.PI / 2);
   arrows = new T.InstancedMesh(ag, new T.MeshBasicMaterial({color: '#0b7fd0', side: T.DoubleSide, fog: false}), 420); arrows.frustumCulled = false; arrows.count = 0; scene.add(arrows);
   beacon = new T.Mesh(new T.CylinderGeometry(.7, .7, 60, 16, 1, true), new T.MeshBasicMaterial({color: '#0b7fd0', transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false, fog: false})); beacon.visible = false; scene.add(beacon);
