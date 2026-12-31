@@ -19,11 +19,11 @@ vec3 view(vec3 c) { vec3 t = clamp(c * expo / 1.5, 0., 1.); c = t * (curveA.x + 
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(.0031308)), vec3(1. / 2.4)) - .055, step(.0031308, c)); return c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 255.; }`;
 const vs = `
 attribute vec4 nr; attribute float mid; attribute vec2 st; uniform sampler2D matT;
-varying vec3 wp, wn; varying vec2 vst; flat varying vec4 mA, mB; flat varying vec2 mC;
+varying vec3 wp, wn; varying vec2 vst; flat varying vec4 mA, mB; flat varying vec3 mC;
 #include <common>
 #include <shadowmap_pars_vertex>
 void main() {
-  int i = int(mid + .5); mA = texelFetch(matT, ivec2(0, i), 0); mB = texelFetch(matT, ivec2(1, i), 0); mC = texelFetch(matT, ivec2(2, i), 0).xy;
+  int i = int(mid + .5); mA = texelFetch(matT, ivec2(0, i), 0); mB = texelFetch(matT, ivec2(1, i), 0); mC = texelFetch(matT, ivec2(2, i), 0).xyz;
   wn = nr.xyz; vst = st; vec4 worldPosition = modelMatrix * vec4(position, 1.); wp = worldPosition.xyz; vec3 transformedNormal = (viewMatrix * vec4(nr.xyz, 0.)).xyz;
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
   #include <shadowmap_vertex>
@@ -35,7 +35,7 @@ const fs = `
 #include <shadowmap_pars_fragment>
 ${common}
 uniform sampler2DArray baseT, normT; uniform sampler2D winT; uniform sampler3D volT, thruT, volC; uniform vec3 b0, bn, c0, cn, sunD, sunE, openB, sh[9]; uniform float bmax, lite, shR; uniform vec2 shC; uniform float topView;
-varying vec3 wp, wn; varying vec2 vst; flat varying vec4 mA, mB; flat varying vec2 mC;
+varying vec3 wp, wn; varying vec2 vst; flat varying vec4 mA, mB; flat varying vec3 mC;
 float h2(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -44,7 +44,7 @@ void main() {
   vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 s1 = dFdx(vst), s2 = dFdy(vst);
   if (mA.a > -.5) {
     vec2 q = vec2(vst.x, 1. - vst.y); vec3 l = vec3(q, mA.a); vec2 g1 = vec2(s1.x, -s1.y), g2 = vec2(s2.x, -s2.y);
-    col *= textureGrad(baseT, l, g1, g2).rgb;
+    vec3 tx = textureGrad(baseT, l, g1, g2).rgb; if (mC.z > .5) { al = smoothstep(.12, .75, 1. - tx.g); if (al < .02) discard; tx = vec3(.012, .12, .06); } col *= tx;      // fence bars: the white of the image is a gap
     if (lite < .5 && dist < 60. && topView < .5) { float det = s1.x * s2.y - s1.y * s2.x; if (abs(det) > 1e-12) { vec3 t = (dx * s2.y - dy * s1.y) * sign(det), b = (dy * s1.x - dx * s2.x) * sign(det); vec2 n = textureGrad(normT, l, g1, g2).rg * 2. - 1.; N = normalize(N * sqrt(max(.05, 1. - dot(n, n))) + (normalize(t) * n.x + normalize(b) * n.y) * (1. - dist / 60.)); if (dot(N, V) < 0.) N = G; } }
   } else if (mA.a < -1.5) { vec3 w = texture2D(winT, vec2(vst.x, vst.y)).rgb; col *= w; }
   if (mB.z > 0.) { vec2 p = (abs(G.y) > .5 ? wp.xz : vec2(wp.x + wp.z, wp.y)) * mB.z * 1.6; float n = vn(p) * .6 + vn(p * 2.7 + 9.) * .4; col *= mix(mC.x, mC.y, smoothstep(.2, .8, n)); }
@@ -65,7 +65,7 @@ void main() {
   float nv = max(dot(N, V), 0.), F = mB.y + (1. - mB.y) * pow(1. - nv, 5.) * (1. - ro) * (1. - ro); vec3 R = reflect(-V, N);
   float hz = (1. - vis) * .55 * (1. - .85 * max(G.y, 0.)); vec3 env = mix(bounce / 3.14159265 * 1.1, skyAt(vec3(R.x, max(R.y, .004), R.z), ro * 7.), smoothstep(hz - .05 - ro * .9, hz + .05 + ro * .9, R.y)) * mix(1., vis, ro);
   vec3 H = normalize(V + sunD); float a = max(ro * ro, .02), nh = max(dot(N, H), 0.), dn = nh * nh * (a * a - 1.) + 1., D = a * a / (3.14159265 * dn * dn); vec3 spec = env * F + sunE * sd * max(ns, 0.) * min(D, 60.) * F * .25;
-  if (topView > .5) spec *= .25;
+  if (topView > .5) spec *= .25; if (mC.z > .5) { spec = vec3(0.); F = 0.; }
   float hzv = topView > .5 ? 0. : clamp((dist - 250.) / 6250., 0., 1.) * .8; vec3 haze = vec3(.29, .36, .47);
   #ifdef SEE
   float a2 = clamp(al + F, 0., 1.), th = pow(1. - a2, .4545); vec3 behind = vec3(.2);                 // panes are mixed on the screen after the view curve: corrected so that they look as in Blender
