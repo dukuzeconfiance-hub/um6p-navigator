@@ -28,21 +28,24 @@ svg.i{width:24px;height:24px;fill:currentColor;display:block;flex:none}
 #mini canvas{width:100%;height:100%;display:block}
 #walk{position:fixed;right:12px;top:12px;z-index:3;color:#c77700}
 #side{position:fixed;right:12px;bottom:28px;display:grid;gap:14px;z-index:3;transition:bottom .25s}
-body.sheet #side{bottom:128px}
+body.sheet #side{bottom:106px}#home{color:#c77700}
+#north{position:fixed;right:16px;top:82px;z-index:3}
+#flag{position:absolute;left:-19px;top:-35px;width:38px;height:38px;transform-origin:19px 35px;filter:drop-shadow(0 1px 3px #0008)}#flag svg{width:38px;height:38px;fill:#d93025;display:block}
+#labels span i{display:inline-grid;place-content:center;width:18px;height:18px;border-radius:50%;margin-right:4px;vertical-align:middle}#labels span i svg{width:12px;height:12px}
 #zoom{border-radius:25px;overflow:hidden;width:50px}#zoom button{width:50px;height:48px;display:grid;place-content:center}#zoom button+button{border-top:1px solid var(--line)}
 #here{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:#0b6fd0;border:3px solid #fff;box-shadow:0 1px 6px #0008}
 #here:before{content:"";position:absolute;left:1px;top:-16px;border:7px solid transparent;border-top:0;border-bottom:10px solid #0b6fd0;filter:drop-shadow(0 0 1px #fff)}
-@media(max-height:520px){body:not(.top) #zoom{display:none}}
+@media(max-height:520px){body:not(.top) #zoom{display:none}#side{grid-auto-flow:column;align-items:end}}
 #run[aria-pressed=true]{background:var(--blue);color:#fff}
 #loc{color:var(--soft)}#loc.on{color:var(--blue)}
 #stick{position:fixed;left:26px;bottom:34px;width:118px;height:118px;border-radius:50%;background:#ffffff70;border:2px solid #ffffffd0;touch-action:none;display:none;z-index:2;transition:bottom .25s}
 #stick i{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #2a211d44}
 @media(any-pointer:coarse){body:not(.top) #stick{display:block}}
-body.sheet #stick{bottom:128px}
-#card{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(460px,calc(100% - 24px));min-height:96px;border-radius:22px;background:#fff;padding:14px 14px 14px 20px;z-index:4;display:flex;align-items:center;gap:10px}
-#cText{flex:1}#cName{font-size:19px;font-weight:700;line-height:1.2;margin:0}
-#cInfo{display:flex;align-items:center;gap:6px;color:var(--soft);font-weight:500;margin-top:3px}#cInfo svg{width:20px;height:20px}
-body.go #cInfo{font-size:19px;font-weight:700;color:var(--ink)}body.go #cName{font-size:15px;font-weight:500;color:var(--soft)}
+body.sheet #stick{bottom:106px}
+#card{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(368px,calc(80% + 10px));min-height:76px;border-radius:18px;background:#fff;padding:10px 11px 10px 16px;z-index:4;display:flex;align-items:center;gap:8px}
+#cText{flex:1}#cName{font-size:15px;font-weight:700;line-height:1.2;margin:0}
+#cInfo{display:flex;align-items:center;gap:6px;color:var(--soft);font-weight:500;font-size:13px;margin-top:2px}#cInfo svg{width:16px;height:16px}#card .round{width:42px;height:42px}#card .round svg{width:21px;height:21px}
+body.go #cInfo{font-size:15px;font-weight:700;color:var(--ink)}body.go #cName{font-size:12px;font-weight:500;color:var(--soft)}
 #card .round:not(.blue){background:#f1ebe6}
 #places{position:fixed;inset:0;z-index:6;background:#fff;display:flex;flex-direction:column}
 #places header{display:flex;gap:6px;padding:10px;align-items:center;border-bottom:1px solid var(--line)}
@@ -64,14 +67,16 @@ body.go #cInfo{font-size:19px;font-weight:700;color:var(--ink)}body.go #cName{fo
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="3D view of the campus"></canvas>
-<div id="labels" aria-hidden="true"><i id="here" hidden></i></div>
+<div id="labels" aria-hidden="true"><i id="here" hidden></i><i id="flag" hidden><svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg></i></div>
 <canvas id="big" hidden aria-label="Campus from above"></canvas>
 
 <button id="open" class="up" data-i="search" aria-label="Search">Search</button>
 <div id="turn" class="up" role="status" hidden></div>
 <button id="mini" class="up" aria-label="Full screen map" title="Full screen map"><canvas width="224" height="224"></canvas></button>
 <button id="walk" class="round big up" data-i="person" aria-label="3D view" title="3D view" hidden></button>
+<button id="north" class="round up" aria-label="North up" title="North up" hidden><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 1.5L16 12H8z" fill="#d93025"/><path d="M12 22.5L8 12h8z" fill="#b9aea7"/></svg></button>
 <div id="side">
+  <button id="home" class="round up" data-i="person" aria-label="Back to the person" title="Back to the person" hidden></button>
   <button id="run" class="round up" data-i="run" aria-label="Run" title="Run" aria-pressed="false"></button>
   <button id="loc" class="round up" aria-label="My location" title="My location"></button>
   <div id="zoom" class="up"><button id="zin" data-i="plus" aria-label="Zoom in"></button><button id="zout" data-i="minus" aria-label="Zoom out"></button></div>
