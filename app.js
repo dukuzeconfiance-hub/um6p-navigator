@@ -262,8 +262,8 @@ $('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').queryS
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, a: 0, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
 function track(k, a, b) { if (typeof stats !== 'undefined') stats.add(k, a, b); }                    // anonymous statistics, see stats.js
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1160, innerHeight / 1380) * .95;
-function flyTo(u, v, k, ms = 1100, a = fly ? fly.b.a : M.a) { const t = {u: clamp(u, -520, 640), v: clamp(v, -850, 530), k: clamp(k, minK(), 30), a}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k, a: M.a}, b: t, t0: performance.now(), ms}; dirty = true; }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1160, innerHeight / 1412) * .95;
+function flyTo(u, v, k, ms = 1100, a = fly ? fly.b.a : M.a) { const t = {u: clamp(u, -520, 640), v: clamp(v, -882, 530), k: clamp(k, minK(), 30), a}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k, a: M.a}, b: t, t0: performance.now(), ms}; dirty = true; }
 function animate(t) {
   if (fly) {
     const x = clamp((t - fly.t0) / fly.ms, 0, 1), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, {a, b} = fly, far = Math.hypot(b.u - a.u, b.v - a.v), dip = Math.min(.85, far * Math.min(a.k, b.k) / innerWidth * .35) * Math.sin(Math.PI * x);
@@ -314,7 +314,7 @@ function drawTop() {
 }
 let marks = [];
 function zoomAt(f, x = innerWidth / 2, y = innerHeight / 2, nx = x, ny = y, tw = 0) {      // what lies under x, y comes to nx, ny: zooming, moving and turning in one
-  fly = null; if (route) route.show = 1; const [u, v] = wu(x, y); M.k = clamp(M.k * f, minK(), 30); M.a = wrap(M.a - tw); const [a, b] = wu(nx, ny); M.u = clamp(M.u + u - a, -520, 640); M.v = clamp(M.v + v - b, -850, 530); dirty = true;
+  fly = null; if (route) route.show = 1; const [u, v] = wu(x, y); M.k = clamp(M.k * f, minK(), 30); M.a = wrap(M.a - tw); const [a, b] = wu(nx, ny); M.u = clamp(M.u + u - a, -520, 640); M.v = clamp(M.v + v - b, -882, 530); dirty = true;
 }
 $('zin').onclick = () => top3 ? flyTo(M.u, M.v, M.k * 1.8, 300) : F.on ? zoomTo(innerWidth / 2, innerHeight / 2, 1 / 1.8) : zoom3(1 / 1.8); $('zout').onclick = () => top3 ? flyTo(M.u, M.v, M.k / 1.8, 300) : F.on ? zoomTo(innerWidth / 2, innerHeight / 2, 1.8) : zoom3(1.8);
 $('north').onclick = () => flyTo(M.u, M.v, M.k, 500, Math.abs(wrap(M.a - TURN)) < .02 ? 0 : TURN);      // north up; once more: straight along the streets
@@ -345,7 +345,7 @@ big.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.c
 const nc = $('mini').firstElementChild.getContext('2d');
 function drawMini() {
   const k = 1.4; nc.setTransform(1, 0, 0, 1, 0, 0); nc.fillStyle = '#f5ead9'; nc.fillRect(0, 0, 224, 224); nc.translate(112, 112); nc.rotate(-me.yaw); const X = (u, v) => [(u - me.u) * k, -(v - me.v) * k];
-  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1160 * k, 1380 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
+  if (mapImg.complete && mapImg.naturalWidth) nc.drawImage(mapImg, ...X(-520, 530), 1160 * k, 1412 * k); if (route) way(nc, X, k, 8, false); nc.setTransform(1, 0, 0, 1, 0, 0); meDot(nc, 112, 112, 0, 1.4);
 }
 
 // ---------- names over the buildings in 3D ----------
