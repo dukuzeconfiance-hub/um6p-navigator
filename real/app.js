@@ -143,7 +143,7 @@ function guide() {                                                       // one 
   if (!route) return; along(route);                                       // also before the guidance is started: the arrows and the distance follow the person
   if (route.off > 9 && !auto && performance.now() > again) { again = performance.now() + 2000; navigate(route.p); ui(); return; }
   if (!going) { info($('cInfo'), route); return; }
-  const rest = route.total - route.pos; if (rest < 4) { const n = route.p.n; endRoute(); say('✓ ' + n); return; }
+  const rest = route.total - route.pos; if (rest < 4) { const n = route.p.n; track('arrive', n, route.total); endRoute(); say('✓ ' + n); return; }
   const n = route.turns.find(x => x.s > route.pos + 1.5), d = n ? n.s - route.pos : rest, w = at(route, route.pos + 4), o = at(route, route.pos), face = wrap(Math.atan2(w[0] - o[0], w[1] - o[1]) - me.yaw), lost = !auto && Math.abs(face) > 1.05;
   const side = lost ? face : n && d <= 40 ? n.t : 0, sign = lost && Math.abs(face) > 2.3 ? 'back' : side ? 'turn' : 'on', dist = lost ? '' : meters(d), key = sign + (side < 0) + dist;
   if (key !== lastTurn) { lastTurn = key; $('turn').innerHTML = `<svg viewBox="0 0 30 30" aria-hidden="true"><g transform="${side < 0 && sign === 'turn' ? 'translate(30 0) scale(-1 1)' : ''}">${SIGN[sign]}</g></svg>`; $('turn').append(dist); $('turn').setAttribute('aria-label', (sign === 'back' ? 'Turn around' : sign === 'on' ? 'Straight on' : side < 0 ? 'Turn left' : 'Turn right') + (dist && ', ' + dist)); }
@@ -200,11 +200,11 @@ function ui() {
 function show3D() { top3 = false; offer = null; fly = null; shR = 0; F.on = false; F.fly = null; Z.want = Z.d = Z.b = 0; ui(); }
 function showTop() { if (!top3) { top3 = true; shR = 0; M.k = Math.max(M.k0 || 0, Math.min(innerWidth, innerHeight) / 260); M.u = me.u; M.v = me.v; M.lock = true; } ui(); }
 function choose(p, seen) {                                               // zoom in on the place, in the view one is in; seen: tapped, so it is on the screen already
-  if (route) endRoute(); pick = p; p.way = findRoute(startCell(), goalsOf(p)); if (top3) nearTo(p); else if (!seen) seePlace(p); ui();
+  if (route) endRoute(); pick = p; p.way = findRoute(startCell(), goalsOf(p)); track('place', p.n, top3 ? 'top view' : '3D'); if (top3) nearTo(p); else if (!seen) seePlace(p); ui();
 }
 function nearTo(p) { const m = Math.min(innerWidth, innerHeight), o = 22 * 130 / m; M.lock = false; flyTo(p.u - Math.sin(M.a) * o, p.v - Math.cos(M.a) * o, m / (p.spot ? 90 : 140)); }
 function directions(p) {                                                 // zoom out until the person and the destination both fit
-  if (real.fix && !real.out) real.follow = true; if (!navigate(p)) return; pick = offer = null; if (top3) { route.show = 0; M.lock = false; fitRoute(); } else seeRoute(); ui();
+  if (real.fix && !real.out) real.follow = true; if (!navigate(p)) return; track('route', p.n, route.total); pick = offer = null; if (top3) { route.show = 0; M.lock = false; fitRoute(); } else seeRoute(); ui();
 }
 function fitRoute() { fit(route.q.map(q => q[0]).concat(me.u), route.q.map(q => q[1]).concat(me.v), 1500); }
 function fit(us, vs, ms) {
@@ -215,10 +215,10 @@ function openTo(c, yaw) {                                                // look
   const free = y => { let q = .5; for (; q < 25; q += .5) { const k = cellOf(uOf(c) + Math.sin(y) * q, vOf(c) + Math.cos(y) * q); if (k < 0 || !cost[k]) break; } return q; }; if (free(yaw) > 4) return yaw;
   let best = yaw, m = 0; for (let i = 0; i < 16; i++) { const y = wrap(yaw + i * Math.PI / 8), d = free(y) * (1.3 - Math.abs(wrap(y - yaw)) / 10); if (d > m) { m = d; best = y; } } return best;
 }
-function start() { going = true; Z.want = 0; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
+function start() { track('start', route.p.n, route.total); going = true; Z.want = 0; if (!phone.on) { const q = at(route, 5); me.yaw = Math.atan2(q[0] - me.u, q[1] - me.v); me.pitch = 0; } show3D(); guide(); }
 $('cDir').onclick = () => directions(pick); $('cStart').onclick = start; $('cAuto').onclick = () => { auto = !auto; if (top3) M.lock = auto; ui(); };
-$('cX').onclick = () => { if (route) endRoute(); else if (!pick) offer = null; pick = null; ui(); };
-$('cSee').onclick = () => { const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; Z.want = 0; place(c, openTo(c, p.spot ? me.yaw : y)); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
+$('cX').onclick = () => { if (going) track('stop', route.p.n, route.total - route.pos); if (route) endRoute(); else if (!pick) offer = null; pick = null; ui(); };
+$('cSee').onclick = () => { track('jump', pick.n); const p = pick, c = goalsOf(p)[0], y = Math.atan2(p.u - uOf(c), p.v - vOf(c)); real.follow = false; Z.want = 0; place(c, openTo(c, p.spot ? me.yaw : y)); if (phone.on) phone.trim = wrap(me.yaw - phone.yaw); pick = null; show3D(); locIcon(); save(); };
 $('mini').onclick = () => { showTop(); if (route) { M.lock = false; route.show = 1; fitRoute(); } else if (pick) nearTo(pick); else if (offer) { M.lock = false; fit(offer.at.map(p => p.u).concat(me.u), offer.at.map(p => p.v).concat(me.v), 1100); } }; $('walk').onclick = show3D; $('run').onclick = () => { run = !run; $('run').setAttribute('aria-pressed', run); };
 
 // ---------- search ----------
@@ -266,7 +266,7 @@ function resolve(q) {                                                    // as t
   const n = x => w.filter(y => has(x.find, y)).length, all = [...D.places, ...D.more], top = Math.max(...all.map(n), ...D.services.map(n)); if (!top) return {q, hit: [], sv: []};
   const sv = D.services.filter(x => n(x) === top), key = sv.length ? w.find(y => has(sv[0].find, y)) : w[0]; return {q: key, sv, hit: sv.length ? [] : all.filter(p => n(p) === top).map(p => [Math.hypot(p.u - me.u, p.v - me.v), p]).sort((a, b) => a[0] - b[0])};
 }
-function showOffer(x) {
+function showOffer(x) { track('service', x.n);
   if (x.at.length === 1) { $('places').hidden = true; offer = null; return choose(x.at[0]); }                                                  // all the places with this service on the map
   if (route) endRoute(); pick = null; offer = x; $('places').hidden = true; if (!top3) seeAll(x.at); else M.lock = false, fit(x.at.map(p => p.u).concat(me.u), x.at.map(p => p.v).concat(me.v), 1100); ui();
 }
@@ -288,6 +288,7 @@ $('find').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').queryS
 
 // ---------- top view: the 3D model seen from straight above, signs drawn over it ----------
 const M = {u: 0, v: 0, k: 1, a: 0, lock: false}, big = $('big'), mc = big.getContext('2d'), P2 = {}; let mw = 0, mh = 0, dirty = true, fly = null, topCam = null;
+function track(k, a, b) { if (typeof stats !== 'undefined') stats.add(k, a, b); }                    // anonymous statistics, see stats.js
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, minK = () => Math.min(innerWidth / 1160, innerHeight / 1380) * .95;
 function flyTo(u, v, k, ms = 1100, a = fly ? fly.b.a : M.a) { const t = {u: clamp(u, -520, 640), v: clamp(v, -850, 530), k: clamp(k, minK(), 30), a}; if (calm) { Object.assign(M, t); if (route) route.show = 1; } else fly = {a: {u: M.u, v: M.v, k: M.k, a: M.a}, b: t, t0: performance.now(), ms}; dirty = true; }
 function animate(t) {
@@ -585,12 +586,12 @@ function move(dt) {
 function frame(t) {
   requestAnimationFrame(frame); const raw = t - last, dt = Math.min(.1, raw / 1000); last = t; move(dt); if (++tick % 10 === 0) guide(); if (tick % 12 === 0) { top3 ? look3.update(M.u, M.v) : look3.update(view().u, view().v); if (look3.changed) { look3.changed = false; shR = 0; dirty = true; } }
   if (top3) { animate(performance.now()); const s = [me.u.toFixed(1), me.v.toFixed(1), me.yaw.toFixed(2)] + ''; if (s !== seen) { seen = s; dirty = true; } if (dirty) { dirty = false; drawTop(); } return; }
-  if (tick > 150 && !document.hidden && raw < 200) { slow += raw; if (++count === 60) { const ms = slow / 60; $('fps').textContent = Math.round(1000 / ms); if (ms > 30) { if (ratio > 1.25) ratio = 1.25; else if (ratio > 1) ratio = 1; else if (!look3.own.lite.value) look3.own.lite.value = 1; else if (ratio > .7) ratio = .7; size(); } slow = count = 0; } }
+  if (tick > 150 && !document.hidden && raw < 200) { slow += raw; if (++count === 60) { const ms = slow / 60; if (ms > 30) { if (ratio > 1.25) ratio = 1.25; else if (ratio > 1) ratio = 1; else if (!look3.own.lite.value) look3.own.lite.value = 1; else if (ratio > .7) ratio = .7; size(); } slow = count = 0; } }
   const R = F.on ? placeFree(dt) : placeCam(dt), e = view(); markers(); shade(e.u, e.v, R); look3.dome.visible = true; look3.own.topView.value = 0; lead.draw(route, t, at, high, me, 1 + e.z / 80); if (tick % 3 === 0) { drawMini(); names(); } ren.render(scene, cam);
 }
 load().then(async buf => {
   await build(buf); buf = null; restore(); await look3.ready(me.u, me.v, 60); me.y = floor[cellOf(me.u, me.v)] / 100; mapImg.src = 'map.jpg'; size(); addEventListener('resize', size); locIcon(); ui(); alwaysOn();
   await new Promise(r => setTimeout(r, 60)); ren.compile(scene, cam); $('load').hidden = true; requestAnimationFrame(t => { last = t; frame(t); });
   window.nav = {F, view, pointAt, zoomTo, home, placeAt, wu, mx, Z, zoom3, services, resolve, showOffer, list, search, look3, me, D, M, real, findRoute, goalsOf, near, cellOf, uOf, vOf, navigate, choose, directions, start, toUV, ren, scene, cam, step, phone, startPhone, get route() { return route; }, get auto() { return auto; }, get cost() { return cost; }, get floor() { return floor; }};
-}).catch(e => { console.error(e); $('status').textContent = 'Could not load. Check the connection and reload.'; });
+}).catch(e => { console.error(e); track('loadfail', e.message); $('status').textContent = 'Could not load. Check the connection and reload.'; });
 }
